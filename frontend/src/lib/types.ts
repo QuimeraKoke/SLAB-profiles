@@ -316,6 +316,8 @@ export interface ExamField {
   /** Optional region map for the body_map_heatmap widget. Maps each option
    *  string to a body region name (e.g. {"Muslo der.": "right_thigh"}). */
   option_regions?: Record<string, string>;
+  /** Categorical: riesgo WADA por opción (PERMITIDO / CONDICIONAL / PROHIBIDO). */
+  option_risk?: Record<string, string>;
   /** Optional grouping for long categorical option lists. Maps each option
    *  string to its group label (e.g. {"paracetamol": "Analgésicos"}). When
    *  set, the form renders a two-step cascade: pick group → pick option.
@@ -357,7 +359,20 @@ export type ExamInputMode =
   | "team_table"
   | "quick_list"
   | "bulk_ingest"
-  | "multi";
+  | "multi"
+  | "board";
+
+/** Modo tablero (`input_config.board`): jugadores en filas con sus registros
+ *  vigentes como fichas. Ver backend `api/board.py`. */
+export interface ExamBoardConfig {
+  title_field?: string;
+  detail_fields?: string[];
+  /** Campo categórico con `option_risk` (WADA) para el punto de color. */
+  risk_field?: string;
+  start_field?: string;
+  end_field?: string;
+  open_ended_days?: number;
+}
 
 export interface ExamInputModifiers {
   prefill_from_last?: boolean;
@@ -392,6 +407,7 @@ export interface ExamInputConfig {
   /** Optional team-table config: which fields are shared (asked once)
    *  vs per-row (one column per). */
   team_table?: ExamTeamTableConfig;
+  board?: ExamBoardConfig;
   /** When true, the single-mode form shows a match picker so the result
    *  can be linked to a calendar event (and recorded_at derived from it). */
   allow_event_link?: boolean;

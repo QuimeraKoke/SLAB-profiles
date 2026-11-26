@@ -83,3 +83,16 @@
      content reads correctly on the white background. */
   color: #111827;
 }
+
+@media (max-width: 640px) {
+  .backdropFull {
+    padding: 0;
+  }
+
+  .dialogFull {
+    max-width: none;
+    max-height: none;
+    min-height: 100dvh;
+    border-radius: 0;
+  }
+}

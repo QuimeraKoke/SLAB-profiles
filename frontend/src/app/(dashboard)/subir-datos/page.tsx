@@ -9,12 +9,14 @@ import { useToast } from "@/components/ui/Toast/Toast";
 import BulkIngestForm from "@/components/forms/BulkIngestForm";
 import TeamTableForm from "@/components/forms/TeamTableForm";
 import MultiRecordForm from "@/components/forms/MultiRecordForm";
+import BoardForm from "@/components/forms/BoardForm";
 import DynamicUploader from "@/components/forms/DynamicUploader";
 import type { ExamTemplate } from "@/lib/types";
 import styles from "./page.module.css";
 
-type Mode = "team_table" | "bulk_ingest" | "multi" | "single";
+type Mode = "board" | "team_table" | "bulk_ingest" | "multi" | "single";
 const MODE_LABEL: Record<Mode, string> = {
+  board: "Tablero por jugador",
   team_table: "Tabla por equipo",
   bulk_ingest: "Subir archivo",
   multi: "Varios registros",
@@ -29,7 +31,7 @@ const MODE_LABEL: Record<Mode, string> = {
  *  el filtro decía `["team_table", "bulk_ingest"]` a mano, así que `multi` no
  *  aparecía en esta pantalla aunque la plantilla lo declarara.
  */
-const RENDERABLE: Mode[] = ["team_table", "bulk_ingest", "multi"];
+const RENDERABLE: Mode[] = ["board", "team_table", "bulk_ingest", "multi"];
 
 /** Todo examen se puede cargar por jugador (Individual), así que el listado
  *  muestra TODOS. Los demás modos salen de lo que la plantilla declare, cruzado
@@ -143,6 +145,9 @@ export default function SubirDatosPage() {
           </div>
         )}
 
+        {mode === "board" && (
+          <BoardForm template={selected} categoryId={categoryId} onCancel={reset} />
+        )}
         {mode === "team_table" && (
           <TeamTableForm
             template={selected}

@@ -10,6 +10,9 @@ interface ModalProps {
   title?: string;
   onClose: () => void;
   children: React.ReactNode;
+  /** En pantallas angostas ocupa toda la pantalla (formularios largos en el
+   *  celular: con el margen del diálogo quedaba poco espacio para escribir). */
+  fullScreenOnMobile?: boolean;
 }
 
 // Module-level stack of mounted modals — Escape only closes the topmost.
@@ -17,7 +20,7 @@ interface ModalProps {
 // have both modals close on Escape (each has its own document keydown).
 const MODAL_STACK: symbol[] = [];
 
-export default function Modal({ open, title, onClose, children }: ModalProps) {
+export default function Modal({ open, title, onClose, children, fullScreenOnMobile = false }: ModalProps) {
   const titleId = useId();
   const modalIdRef = useRef<symbol>(Symbol("modal"));
   // ME-4: focus trap + restoration. Previously Tab leaked out into the
@@ -57,7 +60,7 @@ export default function Modal({ open, title, onClose, children }: ModalProps) {
 
   return createPortal(
     <div
-      className={styles.backdrop}
+      className={fullScreenOnMobile ? `${styles.backdrop} ${styles.backdropFull}` : styles.backdrop}
       onClick={onClose}
     >
       {/* ME-4: aria-labelledby + an h2 so the accessible name is the
@@ -65,7 +68,7 @@ export default function Modal({ open, title, onClose, children }: ModalProps) {
        * focus-trap park here if the body has no focusable children. */}
       <div
         ref={dialogRef}
-        className={styles.dialog}
+        className={fullScreenOnMobile ? `${styles.dialog} ${styles.dialogFull}` : styles.dialog}
         role="dialog"
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}

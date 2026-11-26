@@ -44,6 +44,12 @@ class MedicacionMultiTests(TestCase):
         cls.template = ExamTemplate.objects.get(
             slug="medicacion", department=cls.dept, is_active_version=True)
         cls.template.applicable_categories.add(cls.cat)
+        # Medicación hoy se carga por tablero (test_medicacion_board). El modo
+        # `multi` sigue existiendo para otras plantillas; se prueba aquí sobre
+        # medicación porque es el caso que lo motivó.
+        cls.template.input_config = {"input_modes": ["single", "multi"],
+                                     "default_input_mode": "single"}
+        cls.template.save(update_fields=["input_config"])
         cls.players = [
             Player.objects.create(
                 category=cls.cat, first_name=f"J{i}", last_name=f"Apellido{i}")
@@ -76,16 +82,6 @@ class MedicacionMultiTests(TestCase):
 
     def _row(self, player, **data):
         return {"player_id": str(player.id), "result_data": data}
-
-    # ── configuración ───────────────────────────────────────────────────
-    def test_the_mode_is_offered_and_the_grid_is_not(self):
-        modes = self.template.input_config["input_modes"]
-        self.assertIn("multi", modes)
-        # Se probó y la experiencia era forzada. Está fuera a propósito.
-        self.assertNotIn("team_table", modes)
-
-    def test_single_stays_the_default(self):
-        self.assertEqual(self.template.input_config["default_input_mode"], "single")
 
     # ── lo que la grilla no permitía ────────────────────────────────────
     def test_each_record_keeps_its_own_everything(self):

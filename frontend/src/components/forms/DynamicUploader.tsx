@@ -595,10 +595,14 @@ interface FieldInputProps {
   field: ExamField;
   value: FormValue;
   onChange: (value: FormValue) => void;
+  /** Prefijo del id del input. Hace falta cuando el mismo campo aparece varias
+   *  veces en la pantalla (varios registros): con el id fijo, la etiqueta de
+   *  la segunda tarjeta enfocaba el input de la primera. */
+  idPrefix?: string;
 }
 
-export function FieldInput({ field, value, onChange }: FieldInputProps) {
-  const id = `field-${field.key}`;
+export function FieldInput({ field, value, onChange, idPrefix = "field" }: FieldInputProps) {
+  const id = `${idPrefix}-${field.key}`;
   const label = field.unit ? `${field.label} [${field.unit}]` : field.label;
 
   if (field.type === "boolean") {

@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 
 import BulkIngestForm from "@/components/forms/BulkIngestForm";
 import MultiRecordForm from "@/components/forms/MultiRecordForm";
+import BoardForm from "@/components/forms/BoardForm";
 import BulkIngestPlaceholder from "@/components/forms/BulkIngestPlaceholder";
 import DynamicUploader from "@/components/forms/DynamicUploader";
 import MatchPicker from "@/components/forms/MatchPicker";
@@ -32,6 +33,11 @@ function resolveInputMode(
   if (override && (enabled as string[]).includes(override)) {
     return override as ExamInputMode;
   }
+  // Desde el perfil de UN jugador, el tablero del plantel no es lo esperable:
+  // se abre el formulario individual y el tablero queda a una pestaña.
+  if (cfg?.default_input_mode === "board" && enabled.includes("single")) {
+    return "single";
+  }
   if (cfg?.default_input_mode && enabled.includes(cfg.default_input_mode)) {
     return cfg.default_input_mode;
   }
@@ -46,6 +52,7 @@ const MODE_LABELS: Record<ExamInputMode, string> = {
   team_table: "Por equipo · tabla",
   quick_list: "Lista rápida",
   multi: "Varios registros",
+  board: "Tablero por jugador",
 };
 
 interface PageProps {
@@ -229,7 +236,7 @@ export default function RegistrarExamPage({ params }: PageProps) {
   // Team-table and bulk-ingest render wide grids; let the registrar
   // claim most of the viewport instead of the 960px default.
   const wideMode =
-    mode === "team_table" || mode === "bulk_ingest" || mode === "multi";
+    mode === "team_table" || mode === "bulk_ingest" || mode === "multi" || mode === "board";
   const containerClass = wideMode
     ? `${styles.container} ${styles.containerWide}`
     : styles.container;
@@ -299,6 +306,13 @@ export default function RegistrarExamPage({ params }: PageProps) {
           ) : (
             <BulkIngestPlaceholder template={template} />
           )
+        ) : mode === "board" ? (
+          /* Tablero del plantel; el jugador del perfil aparece primero. */
+          <BoardForm
+            template={template}
+            categoryId={player.category.id}
+            initialPlayerId={player.id}
+          />
         ) : mode === "multi" ? (
           /* Varios registros independientes, sin salir de la pantalla. El
            * jugador del perfil arranca el primer bloque. */

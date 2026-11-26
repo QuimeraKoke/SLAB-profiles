@@ -29,6 +29,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from core.models import Category, Club, Department
+from exams.management.commands.medicacion_tablero import BOARD, CANTIDAD, PRESENTACION
 from exams.models import ExamTemplate
 
 
@@ -160,7 +161,7 @@ def _build_risk_maps() -> tuple[dict, dict, dict]:
 
 def _build_schema() -> dict:
     """Config schema simplificado: 3 listas seleccionables + dosis, fechas,
-    indicación y adjuntos. Sin etapas, sin cantidad ni notas. El campo
+    indicación y adjuntos. Sin etapas ni notas. El campo
     `medicamento` conserva la metadata WADA (`option_risk`) para las alertas."""
     option_risk, option_notes, option_actions = _build_risk_maps()
     return {
@@ -203,6 +204,10 @@ def _build_schema() -> dict:
                 "placeholder": "Ej: 1 comprimido cada 8 hs por 5 días",
             },
 
+            # Lo que alimenta el inventario de medicinas (cuánto se entregó).
+            dict(CANTIDAD),
+            dict(PRESENTACION),
+
             # === Fechas ===
             {
                 "key": "fecha_inicio",
@@ -241,19 +246,15 @@ def _build_schema() -> dict:
 
 
 INPUT_CONFIG = {
-    # `multi` y NO `team_table`. Los dos cargan varios jugadores, pero resuelven
-    # problemas distintos y para medicación sólo uno sirve:
+    # Tablero por jugador como forma principal: el médico ve lo que cada jugador
+    # toma hoy y agrega, corrige o retira sobre eso (api/board.py). El
+    # formulario individual queda para cargar desde el perfil.
     #
-    #   team_table = UNA carga compartida repartida entre jugadores. Anda para
-    #     "peso de todo el plantel": un dato por persona, el resto en común.
-    #   multi      = N registros INDEPENDIENTES en la misma pantalla, cada uno
-    #     con su jugador y todos sus campos.
-    #
-    # Cada indicación es su propia receta —su droga, su dosis, sus fechas— así
-    # que la grilla forzaba a fingir que había una receta común. Se probó y la
-    # experiencia era forzada; queda fuera a propósito, no por olvido.
-    "input_modes": ["single", "multi"],
-    "default_input_mode": "single",
+    # `team_table` sigue fuera a propósito: imponía una receta común a todos y
+    # se probó en agosto; no servía.
+    "input_modes": ["board", "single"],
+    "default_input_mode": "board",
+    "board": BOARD,
 }
 
 

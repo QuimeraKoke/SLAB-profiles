@@ -74,8 +74,14 @@ class ExamTemplate(models.Model):
     # plantel" y se siente forzado para medicación, donde cada indicación es su
     # propia receta con su droga, su dosis y sus fechas.
     MODE_MULTI = "multi"
+    # Tablero: jugadores en filas, sus registros VIGENTES como fichas, y un modal
+    # por jugador para agregar, editar o borrar. Es la forma de medicación: se
+    # receta sobre lo que el jugador ya toma, no desde cero. Configuración en
+    # `input_config["board"]` (ver `api/board.py`).
+    MODE_BOARD = "board"
     INPUT_MODE_CHOICES = [
         (MODE_SINGLE, "Single player"),
+        (MODE_BOARD, "Tablero por jugador (registros vigentes)"),
         (MODE_MULTI, "Varios registros (individual apilado)"),
         (MODE_TEAM_TABLE, "Team table"),
         (MODE_QUICK_LIST, "Quick list (categorical roster)"),

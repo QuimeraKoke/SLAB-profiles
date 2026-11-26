@@ -7388,3 +7388,7 @@ api.add_router("/load-control", load_control_router)
 from audit.api import router as audit_router  # noqa: E402
 
 api.add_router("/audit", audit_router)
+
+from api.board import router as board_router  # noqa: E402
+
+api.add_router("/board", board_router)
