@@ -24,6 +24,7 @@ from typing import Any, Iterable
 
 from django.utils import timezone
 
+from core.localtime import local_date
 from exams.models import Episode, ExamResult
 
 
@@ -124,7 +125,8 @@ def metrics_for(episodes: Iterable[Episode], today: date | None = None) -> dict[
                 starts_at__lt=timezone.make_aware(datetime.combine(hi + timedelta(days=1), datetime.min.time()), tz),
                 starts_at__lte=timezone.now())
                 .values_list("category_id", "starts_at")):
-            partidos[cat].append(_d(at))
+            # Día del partido en hora del club: uno de las 21:30 ya es mañana en UTC.
+            partidos[cat].append(local_date(at))
         for m in base.values():
             m["partidos_perdidos"] = sum(1 for d in partidos.get(m["_cat"], []) if m["inicio"] <= d < m["_fin"]
                                          or (m["en_curso"] and d == m["_fin"]))

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Activity, FileText, Paperclip, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Activity, Download, FileText, Paperclip, Pencil, Plus, Trash2, X } from "lucide-react";
 
 import Modal from "@/components/ui/Modal/Modal";
 import { useConfirm } from "@/components/ui/ConfirmDialog/ConfirmDialog";
@@ -16,6 +16,7 @@ import type {
   ExamTemplate,
 } from "@/lib/types";
 import {
+  downloadAttachment,
   createEpisodeNote,
   deleteAttachment,
   deleteEpisodeNote,
@@ -129,7 +130,19 @@ export default function InjuryLog({ episode, template, canEdit, refreshToken = 0
   const [editEva, setEditEva] = useState("");
 
   // Lightbox viewer.
-  const [viewer, setViewer] = useState<SignedUrl | null>(null);
+  const [viewer, setViewer] = useState<(SignedUrl & { id: string }) | null>(null);
+  const [downloading, setDownloading] = useState<string | null>(null);
+
+  async function download(id: string) {
+    setDownloading(id);
+    try {
+      await downloadAttachment(id);
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : "No se pudo descargar el documento.");
+    } finally {
+      setDownloading(null);
+    }
+  }
   const [viewerLoading, setViewerLoading] = useState(false);
 
   const reloadNotes = React.useCallback(() => {
@@ -327,7 +340,7 @@ export default function InjuryLog({ episode, template, canEdit, refreshToken = 0
     setViewerLoading(true);
     try {
       const signed = await fetchSignedUrl(att.id);
-      if (isImage(signed.mime_type) || isPdf(signed.mime_type)) setViewer(signed);
+      if (isImage(signed.mime_type) || isPdf(signed.mime_type)) setViewer({ ...signed, id: att.id });
       else window.open(signed.url, "_blank", "noopener,noreferrer");
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : "No se pudo abrir el documento.");
@@ -358,6 +371,16 @@ export default function InjuryLog({ episode, template, canEdit, refreshToken = 0
                   <span className={styles.docSize}>{formatSize(att.size_bytes)}</span>
                 </span>
               )}
+            </button>
+            <button
+              type="button"
+              className={styles.thumbDownload}
+              onClick={() => download(att.id)}
+              disabled={downloading === att.id}
+              aria-label={`Descargar ${att.filename}`}
+              title="Descargar"
+            >
+              <Download size={12} />
             </button>
             {canEdit && (
               <button
@@ -613,6 +636,18 @@ export default function InjuryLog({ episode, template, canEdit, refreshToken = 0
       )}
 
       <Modal open={viewer !== null} title={viewer?.filename ?? ""} onClose={() => setViewer(null)}>
+        {viewer && (
+          <div className={styles.viewerBar}>
+            <button
+              type="button"
+              className={styles.viewerDownload}
+              onClick={() => download(viewer.id)}
+              disabled={downloading === viewer.id}
+            >
+              <Download size={14} aria-hidden="true" /> {downloading === viewer.id ? "Descargando…" : "Descargar"}
+            </button>
+          </div>
+        )}
         {viewer && isImage(viewer.mime_type) && (
           // eslint-disable-next-line @next/next/no-img-element
           <img className={styles.viewerImg} src={viewer.url} alt={viewer.filename} />

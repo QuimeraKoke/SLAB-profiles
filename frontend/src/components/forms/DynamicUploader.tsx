@@ -101,8 +101,9 @@ export default function DynamicUploader({
   onCancel,
 }: DynamicUploaderProps) {
   const isEditing = existingResult != null;
+  // Los campos `form_hidden` los calcula el sistema: no se piden ni se envían.
   const fields = useMemo(
-    () => template.config_schema?.fields ?? [],
+    () => (template.config_schema?.fields ?? []).filter((f) => !f.form_hidden),
     [template.config_schema],
   );
   const grouped = useMemo(() => groupFields(fields), [fields]);

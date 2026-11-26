@@ -328,6 +328,15 @@ class AlertRule(models.Model):
             "{window_desc}. Si está vacío, se autogenera."
         ),
     )
+    expires_after_days = models.PositiveSmallIntegerField(
+        null=True, blank=True,
+        help_text=(
+            "Días que la alerta sigue visible desde que (re)disparó: con 2, una "
+            "alerta de hoy aparece hoy y mañana, y pasado mañana se resuelve sola. "
+            "Vacío = 2 (por defecto). 0 = no caduca. Si la condición vuelve a "
+            "cumplirse mientras está activa, el plazo se reinicia."
+        ),
+    )
     is_active = models.BooleanField(default=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,

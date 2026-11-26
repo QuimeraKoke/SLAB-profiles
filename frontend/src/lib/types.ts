@@ -333,6 +333,9 @@ export interface ExamField {
   /** Optional region map for the body_map_heatmap widget. Maps each option
    *  string to a body region name (e.g. {"Muslo der.": "right_thigh"}). */
   option_regions?: Record<string, string>;
+  /** Se guarda en la plantilla pero NO se pide en el formulario: lo calcula
+   *  el sistema (p. ej. días perdidos y severidad de una lesión). */
+  form_hidden?: boolean;
   /** Categorical: riesgo WADA por opción (PERMITIDO / CONDICIONAL / PROHIBIDO). */
   option_risk?: Record<string, string>;
   /** Optional grouping for long categorical option lists. Maps each option

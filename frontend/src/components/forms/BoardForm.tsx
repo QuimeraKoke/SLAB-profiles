@@ -85,7 +85,7 @@ export default function BoardForm({ template, categoryId, initialPlayerId, onCan
   const endKey = cfg.end_field ?? "fecha_fin";
 
   const fields = useMemo<ExamField[]>(
-    () => (template.config_schema.fields ?? []).filter((f) => f.type !== "calculated" && f.type !== "file"),
+    () => (template.config_schema.fields ?? []).filter((f) => f.type !== "calculated" && f.type !== "file" && !f.form_hidden),
     [template],
   );
   const byKey = useMemo(() => Object.fromEntries(fields.map((f) => [f.key, f])), [fields]);

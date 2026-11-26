@@ -15,6 +15,7 @@ import {
   deleteRule,
   updateRule,
   type Band,
+  EXPIRY_OPTIONS,
 } from "@/lib/alertRules";
 import styles from "./page.module.css";
 
@@ -65,6 +66,7 @@ export default function RuleForm({
     initial ? initial.category_id === null : false,
   );
   const [isActive, setIsActive] = useState(initial?.is_active ?? true);
+  const [expiresDays, setExpiresDays] = useState<number>(initial?.expires_after_days ?? 2);
   // Custom message templates stay an admin-only nicety for now; preserve any
   // existing one on edit, default empty on create (no field in this form yet).
   const messageTemplate = initial?.message_template || "";
@@ -139,6 +141,7 @@ export default function RuleForm({
       severity,
       message_template: messageTemplate,
       is_active: isActive,
+      expires_after_days: expiresDays,
     };
   }
 
@@ -252,6 +255,15 @@ export default function RuleForm({
                 {f.label}
                 {"unit" in f && f.unit ? ` (${f.unit})` : ""}
               </option>
+            ))}
+          </select>
+        </label>
+
+        <label className={styles.field}>
+          <span>Caducidad</span>
+          <select value={expiresDays} onChange={(e) => setExpiresDays(Number(e.target.value))}>
+            {EXPIRY_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
             ))}
           </select>
         </label>

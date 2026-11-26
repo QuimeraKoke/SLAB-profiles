@@ -33,6 +33,8 @@ class RuleWriteIn(Schema):
     severity: str = AlertSeverity.WARNING
     message_template: str = ""
     is_active: bool = True
+    # Días visibles desde que dispara; None = 2 (defecto), 0 = no caduca.
+    expires_after_days: int | None = None
 
 
 class RuleUpdateIn(Schema):
@@ -44,6 +46,7 @@ class RuleUpdateIn(Schema):
     severity: str | None = None
     message_template: str | None = None
     is_active: bool | None = None
+    expires_after_days: int | None = None
 
 
 class BacktestIn(Schema):
@@ -146,6 +149,7 @@ def serialize_rule(rule: AlertRule) -> dict:
         "severity": rule.severity,
         "message_template": rule.message_template or "",
         "is_active": rule.is_active,
+        "expires_after_days": rule.expires_after_days,
         "updated_at": rule.updated_at.isoformat() if rule.updated_at else None,
     }
 
@@ -245,3 +249,37 @@ def run_backtest(*, template, category, payload: BacktestIn) -> dict:
     rule.clean()  # field_key numeric? config valid for kind? scope well-formed?
     days = max(1, min(int(payload.days or 30), 365))
     return _backtest_rule(rule, days=days)
+
+
+# ── Caducidad de alertas sin regla (molestia, ACWR, carga) ─────────────────────
+
+class AlertExpiryIn(Schema):
+    category_id: str
+    molestia: int | None = None
+    acwr: int | None = None
+    training_load: int | None = None
+
+
+def build_alert_expiry(category) -> dict:
+    from goals.expiry import CATEGORY_SOURCES, DEFAULT_DAYS, category_expiry
+    days = category_expiry(category)
+    return {
+        "default_days": DEFAULT_DAYS,
+        "sources": [{"key": k, "label": label, "days": days[k]} for k, label in CATEGORY_SOURCES.items()],
+    }
+
+
+def save_alert_expiry(category, payload: "AlertExpiryIn") -> None:
+    from goals.expiry import CATEGORY_SOURCES
+    cfg = dict(category.load_config or {})
+    exp = dict(cfg.get("alert_expiry") or {})
+    for k in CATEGORY_SOURCES:
+        v = getattr(payload, k)
+        if v is None:
+            continue
+        if not 0 <= int(v) <= 365:
+            raise ValueError("El plazo debe estar entre 0 (no caduca) y 365 días.")
+        exp[k] = int(v)
+    cfg["alert_expiry"] = exp
+    category.load_config = cfg
+    category.save(update_fields=["load_config"])

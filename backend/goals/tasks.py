@@ -40,7 +40,12 @@ def expire_stale_alerts_task():
     """Daily sweep: resolve alerts whose anchoring reading is older than
     30 days (ALERT_STALE_DAYS). Keeps the Daily honest when a data stream
     stops flowing (e.g. anthropometry not loaded since last season)."""
+    from goals.expiry import expire_by_age
+
     summary = expire_stale_alerts()
+    # Caducidad por antigüedad de la ALERTA (2 días por defecto, configurable
+    # por regla / por categoría) — ver goals/expiry.py.
+    summary["por_plazo"] = expire_by_age()
     logger.info("expire_stale_alerts: %s", summary)
     return summary
 

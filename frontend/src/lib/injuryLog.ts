@@ -74,8 +74,21 @@ export interface SignedUrl {
 }
 
 /** Fetch a fresh signed URL for full-size viewing (list URLs expire ~5 min). */
-export function fetchSignedUrl(attachmentId: string): Promise<SignedUrl> {
-  return api<SignedUrl>(`/attachments/${attachmentId}/signed-url`);
+export function fetchSignedUrl(attachmentId: string, download = false): Promise<SignedUrl> {
+  return api<SignedUrl>(`/attachments/${attachmentId}/signed-url${download ? "?download=true" : ""}`);
+}
+
+/** Descarga el adjunto con su nombre. El enlace firmado trae
+ *  `Content-Disposition: attachment`, así que el navegador lo baja (también en
+ *  el celular) en vez de abrirlo, sin salir de la página. */
+export async function downloadAttachment(attachmentId: string): Promise<void> {
+  const { url } = await fetchSignedUrl(attachmentId, true);
+  const a = document.createElement("a");
+  a.href = url;
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
 }
 
 // ── Stage change (the only thing edited on the ficha) ────────────────────────

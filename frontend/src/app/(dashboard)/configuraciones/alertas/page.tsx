@@ -9,11 +9,13 @@ import { useToast } from "@/components/ui/Toast/Toast";
 import {
   type AlertRuleDTO,
   type RuleMeta,
+  expiryLabel,
   fetchRuleMeta,
   fetchRules,
 } from "@/lib/alertRules";
 import RuleForm from "./RuleForm";
 import AcwrConfigSection from "./AcwrConfigSection";
+import ExpirySection from "./ExpirySection";
 import styles from "./page.module.css";
 
 const KIND_LABEL: Record<string, string> = {
@@ -145,7 +147,10 @@ export default function AlertRulesPage() {
       </header>
 
       {editing === null && (
-        <AcwrConfigSection categoryId={categoryId} canEdit={canEdit} />
+        <>
+          <ExpirySection categoryId={categoryId} canEdit={canEdit} />
+          <AcwrConfigSection categoryId={categoryId} canEdit={canEdit} />
+        </>
       )}
 
       {editing !== null && meta && (
@@ -203,6 +208,7 @@ export default function AlertRulesPage() {
                       </span>
                       <span className={styles.ruleMeta}>
                         {!r.is_active && <span className={styles.inactive}>inactiva</span>}
+                        <span className={styles.scopePill}>{expiryLabel(r.expires_after_days)}</span>
                         {r.category_id === null && <span className={styles.globalTag}>todas las cat.</span>}
                         {chips.map((c) => (
                           <span key={c} className={styles.scopePill}>{c}</span>

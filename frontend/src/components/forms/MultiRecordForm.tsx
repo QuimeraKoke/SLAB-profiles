@@ -83,7 +83,7 @@ export default function MultiRecordForm({
    */
   const fields = useMemo<ExamField[]>(
     () => (template.config_schema.fields ?? []).filter(
-      (f) => f.type !== "calculated" && f.type !== "file",
+      (f) => f.type !== "calculated" && f.type !== "file" && !f.form_hidden,
     ),
     [template],
   );

@@ -199,3 +199,51 @@ class InjuryDatesMetricsTests(TestCase):
         out = self.patch(ep, started_at=(self.hoy - timedelta(days=21)).isoformat())
         self.assertEqual(out["metrics"]["dias_perdidos"], 21)
         self.assertTrue(out["metrics"]["en_curso"])
+
+    # ── ajustes tras la revisión ─────────────────────────────────────────
+
+    def test_editar_datos_with_new_injury_date_moves_the_start(self):
+        from api.routers import create_result
+        from api.schemas import ResultIn
+        ep = self.episodio()
+        nueva = (self.hoy - timedelta(days=24)).isoformat()
+        r = RequestFactory().post("/x")
+        r.user = self.su
+        create_result(r, ResultIn(player_id=self.p.id, template_id=self.t.id, episode_id=ep.id,
+                                  recorded_at=timezone.now(), raw_data={"stage": "aguda", "diagnosed_at": nueva}))
+        ep.refresh_from_db()
+        self.assertEqual(timezone.localtime(ep.started_at).date().isoformat(), nueva)
+
+    def test_editar_datos_with_same_date_changes_nothing(self):
+        from exams.episode_dates import sync_start_from_data
+        ep = self.episodio()
+        same = timezone.localtime(ep.started_at).date().isoformat()
+        self.assertFalse(sync_start_from_data(ep, {"diagnosed_at": same}))
+        self.assertFalse(sync_start_from_data(ep, {}))
+
+    def test_computed_fields_are_hidden_and_not_required(self):
+        t = self.t
+        fields = [dict(f) for f in t.config_schema["fields"]]
+        for f in fields:  # simula una plantilla anterior al cambio
+            if f["key"] in ("severity", "dias_perdidos", "partidos_perdidos"):
+                f.pop("form_hidden", None)
+                if f["key"] == "severity":
+                    f["required"] = True
+        t.config_schema = {**t.config_schema, "fields": fields}
+        t.save()
+        call_command("lesiones_campos_calculados", "--commit", stdout=StringIO())
+        t.refresh_from_db()
+        got = {f["key"]: f for f in t.config_schema["fields"]}
+        for k in ("severity", "dias_perdidos", "partidos_perdidos"):
+            self.assertTrue(got[k]["form_hidden"])
+            self.assertFalse(got[k].get("required"))
+        self.assertIn("body_part", got)  # el resto intacto
+
+    def test_signed_url_can_force_download_with_the_filename(self):
+        from urllib.parse import unquote
+
+        from api.routers import _public_signed_get_url
+        url = _public_signed_get_url("x/informe.pdf", download_as="Resonancia rodilla ñ.pdf")
+        self.assertIn("response-content-disposition=attachment", unquote(url))
+        self.assertIn("Resonancia", unquote(url))
+        self.assertNotIn("response-content-disposition", _public_signed_get_url("x/informe.pdf"))

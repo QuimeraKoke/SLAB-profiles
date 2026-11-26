@@ -97,3 +97,15 @@ def set_dates(episode: Episode, *, started: str | None = None, ended: str | None
     if old_end and episode.available_at and _local(episode.available_at) == _local(old_end):
         episode.available_at = episode.ended_at
         episode.save(update_fields=["available_at", "updated_at"])
+
+
+def sync_start_from_data(episode: Episode, result_data: dict) -> bool:
+    """Si un registro nuevo de la lesión trae una fecha de lesión distinta del
+    inicio actual, el inicio pasa a esa fecha. Devuelve True si cambió."""
+    raw = (result_data or {}).get("diagnosed_at")
+    d = parse_date(str(raw)[:10]) if raw else None
+    if d is None or d == _local(episode.started_at):
+        return False
+    set_dates(episode, started=d.isoformat())
+    episode.refresh_from_db()
+    return True

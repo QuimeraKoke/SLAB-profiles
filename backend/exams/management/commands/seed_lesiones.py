@@ -123,8 +123,9 @@ LESIONES_SCHEMA: dict = {
             "placeholder": "Ej: 'Bíceps femoral', 'Aductor largo', 'Tendón de Aquiles'…",
         },
         {
+            # Calculada desde las fechas (exams.injury_metrics): fuera del formulario.
             "key": "severity", "label": "Severidad (Fuller)", "type": "categorical",
-            "group": "Diagnóstico", "required": True,
+            "group": "Diagnóstico", "form_hidden": True,
             "options": ["Sin tiempo perdido", "Minima", "Leve", "Moderada", "Severa"],
             "option_labels": {"Minima": "Mínima"},
         },
@@ -242,12 +243,12 @@ LESIONES_SCHEMA: dict = {
         },
         {
             "key": "dias_perdidos", "label": "Días de baja", "type": "number", "unit": "días",
-            "group": "Contexto clínico",
+            "group": "Contexto clínico", "form_hidden": True,
             "help_text": "Días totales de baja (puede usarse para inferir severidad).",
         },
         {
             "key": "partidos_perdidos", "label": "Partidos perdidos", "type": "number", "unit": "partidos",
-            "group": "Contexto clínico",
+            "group": "Contexto clínico", "form_hidden": True,
         },
         # NOTE: "Notas / plan" and "Imágenes / informes" removed — treatment
         # plan, evolution and all documents now live in the injury bitácora

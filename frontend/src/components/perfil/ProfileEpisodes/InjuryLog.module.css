@@ -422,3 +422,43 @@
   border: none;
   border-radius: 6px;
 }
+
+/* Descargar: siempre visible (también para quien no puede borrar). Esquina
+   inferior, para no chocar con el botón de borrar de arriba. */
+.thumbDownload {
+  position: absolute;
+  bottom: -6px;
+  right: -6px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #334155;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.thumbDownload:hover { background: #f1f5f9; }
+
+.viewerBar { display: flex; justify-content: flex-end; margin-bottom: 10px; }
+.viewerDownload {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #0f172a;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.viewerDownload:hover { background: #f1f5f9; }
+
+@media (max-width: 640px) {
+  .viewerPdf { width: 100%; }
+}

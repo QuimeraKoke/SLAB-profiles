@@ -23,6 +23,7 @@ import { Gauge,
   Sunrise,
   TrendingUp,
   X,
+  Package,
 } from "lucide-react";
 
 import { api } from "@/lib/api";
@@ -95,6 +96,9 @@ const STATIC_NAV: NavGroup[] = [
   // Two days after a match: CK, hydration, CMJ and central fatigue, entered
   // and read as a traffic light on one screen.
   { label: "MD+2", icon: HeartPulse, href: "/md2", permission: "core.view_md2" },
+  // Lo entregado en el período (hoy medicinas; suplementos cuando Nutrición
+  // comparta su planilla). Lo ve quien carga registros.
+  { label: "Inventario", icon: Package, href: "/inventario", permission: "exams.add_examresult" },
 ];
 
 // Planificación: what the staff plans ahead (the microcycle: % of the match

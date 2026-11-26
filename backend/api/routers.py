@@ -35,7 +35,7 @@ from exams.bulk_ingest import IngestError, blank_workbook, run_ingest
 from exams.calculations import EXTERNAL, compute_result_data
 from exams.models import ExamResult, ExamTemplate
 
-from .alert_rules import AcwrConfigIn, BacktestIn, RuleUpdateIn, RuleWriteIn
+from .alert_rules import AcwrConfigIn, AlertExpiryIn, BacktestIn, RuleUpdateIn, RuleWriteIn
 from .auth import issue_token, jwt_auth
 from .scoping import (
     get_membership,
@@ -1412,6 +1412,16 @@ def create_result(request, payload: ResultIn):
         user=request.user,
         result_data=result_data,
     )
+
+    # "Editar datos" de una lesión abierta trae la fecha de lesión: si la
+    # corrigieron, el inicio del episodio se corrige con ella (igual que el
+    # "editar" de la ficha). Sin esto el campo se podía cambiar sin efecto.
+    if episode is not None and payload.episode_id:
+        from exams.episode_dates import sync_start_from_data
+        try:
+            sync_start_from_data(episode, result_data)
+        except ValueError as e:
+            raise HttpError(400, str(e))
 
     result = ExamResult.objects.create(
         player=player,
@@ -4443,6 +4453,7 @@ def create_alert_rule(request, payload: RuleWriteIn):
         scope=payload.scope or {}, severity=payload.severity,
         message_template=payload.message_template or "",
         is_active=payload.is_active, created_by=request.user,
+        expires_after_days=payload.expires_after_days,
     )
     try:
         rule.full_clean()
@@ -4503,6 +4514,8 @@ def update_alert_rule(request, rule_id: UUID, payload: RuleUpdateIn):
                   "severity", "message_template", "is_active"):
         if field in data and data[field] is not None:
             setattr(rule, field, data[field])
+    if "expires_after_days" in data:  # None vuelve al defecto (2 días)
+        rule.expires_after_days = data["expires_after_days"]
     try:
         rule.full_clean()
     except DjangoValidationError as exc:
@@ -4537,6 +4550,26 @@ def delete_alert_rule(request, rule_id: UUID):
 def get_acwr_config(request, category_id: str):
     from api.alert_rules import build_acwr_config
     return build_acwr_config(_scoped_category_or_404(request, category_id))
+
+
+@api.get("/alert-expiry")
+@require_perm("goals.view_alertrule")
+def get_alert_expiry(request, category_id: str):
+    from api.alert_rules import build_alert_expiry
+    return build_alert_expiry(_scoped_category_or_404(request, category_id))
+
+
+@api.patch("/alert-expiry")
+@require_perm("goals.change_alertrule")
+def update_alert_expiry(request, payload: AlertExpiryIn):
+    from api.alert_rules import build_alert_expiry, save_alert_expiry
+    category = _scoped_category_or_404(request, payload.category_id)
+    try:
+        save_alert_expiry(category, payload)
+    except ValueError as e:
+        raise HttpError(400, str(e))
+    category.refresh_from_db()
+    return build_alert_expiry(category)
 
 
 @api.patch("/acwr-config")
@@ -6220,7 +6253,7 @@ def list_attachments(
 _INLINE_URL_EXPIRE = 3600  # 1 hour
 
 
-def _public_signed_get_url(key: str, expires: int | None = None) -> str:
+def _public_signed_get_url(key: str, expires: int | None = None, download_as: str | None = None) -> str:
     """Generate a pre-signed S3 GET URL using the PUBLIC endpoint.
 
     AWS Signature V4 hashes the host header into the signature, so we cannot
@@ -6256,9 +6289,17 @@ def _public_signed_get_url(key: str, expires: int | None = None) -> str:
             s3={"addressing_style": addressing_style},
         ),
     )
+    params = {"Bucket": settings.AWS_STORAGE_BUCKET_NAME, "Key": key}
+    if download_as:
+        # S3 responde con Content-Disposition: attachment → el navegador
+        # descarga (también en el celular) en vez de abrir el archivo.
+        from urllib.parse import quote
+        ascii_name = download_as.encode("ascii", "replace").decode().replace('"', "").replace("?", "_")
+        params["ResponseContentDisposition"] = (
+            f'attachment; filename="{ascii_name}"; filename*=UTF-8\'\'{quote(download_as)}')
     return client.generate_presigned_url(
         "get_object",
-        Params={"Bucket": settings.AWS_STORAGE_BUCKET_NAME, "Key": key},
+        Params=params,
         ExpiresIn=expires or getattr(settings, "AWS_QUERYSTRING_EXPIRE", 300),
     )
 
@@ -6280,7 +6321,7 @@ def download_attachment(request, attachment_id: UUID):
 
 
 @api.get("/attachments/{attachment_id}/signed-url")
-def attachment_signed_url(request, attachment_id: UUID):
+def attachment_signed_url(request, attachment_id: UUID, download: bool = False):
     """Return a short-lived signed S3 URL as JSON (not a redirect).
 
     Used for INLINE rendering — an `<img src>` / `<iframe src>` can't carry a
@@ -6296,7 +6337,9 @@ def attachment_signed_url(request, attachment_id: UUID):
         request, attachment.source_type, attachment.source_id, mutate=False,
     )
     return {
-        "url": _public_signed_get_url(attachment.file.name, expires=_INLINE_URL_EXPIRE),
+        # `download=true`: el mismo enlace, pero que DESCARGA con su nombre.
+        "url": _public_signed_get_url(attachment.file.name, expires=_INLINE_URL_EXPIRE,
+                                      download_as=attachment.filename if download else None),
         "mime_type": attachment.mime_type,
         "filename": attachment.filename,
     }
@@ -7411,3 +7454,7 @@ api.add_router("/audit", audit_router)
 from api.board import router as board_router  # noqa: E402
 
 api.add_router("/board", board_router)
+
+from api.inventory import router as inventory_router  # noqa: E402
+
+api.add_router("/inventario", inventory_router)

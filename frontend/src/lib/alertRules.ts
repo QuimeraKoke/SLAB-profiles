@@ -25,6 +25,8 @@ export interface AlertRuleDTO {
   severity: Severity;
   message_template: string;
   is_active: boolean;
+  /** Días visibles desde que dispara; null = 2 (defecto), 0 = no caduca. */
+  expires_after_days: number | null;
   updated_at: string | null;
 }
 
@@ -99,6 +101,7 @@ export interface RuleDraft {
   severity: Severity;
   message_template?: string;
   is_active?: boolean;
+  expires_after_days?: number | null;
 }
 
 export function fetchRuleMeta(categoryId: string): Promise<RuleMeta> {
@@ -174,4 +177,41 @@ export function saveAcwrConfig(
     method: "PATCH",
     body: JSON.stringify({ category_id: categoryId, variables }),
   });
+}
+
+
+// ── Caducidad de alertas sin regla (molestia, ACWR, carga) ───────────────────
+
+export interface AlertExpirySource { key: "molestia" | "acwr" | "training_load"; label: string; days: number }
+export interface AlertExpiry { default_days: number; sources: AlertExpirySource[] }
+
+export function fetchAlertExpiry(categoryId: string): Promise<AlertExpiry> {
+  return api<AlertExpiry>(`/alert-expiry?category_id=${categoryId}`);
+}
+
+export function saveAlertExpiry(
+  categoryId: string,
+  days: Partial<Record<AlertExpirySource["key"], number>>,
+): Promise<AlertExpiry> {
+  return api<AlertExpiry>("/alert-expiry", {
+    method: "PATCH",
+    body: JSON.stringify({ category_id: categoryId, ...days }),
+  });
+}
+
+/** Opciones del selector de caducidad (0 = no caduca). */
+export const EXPIRY_OPTIONS: { value: number; label: string }[] = [
+  { value: 1, label: "1 día (solo el día en que aparece)" },
+  { value: 2, label: "2 días (hoy y mañana)" },
+  { value: 3, label: "3 días" },
+  { value: 5, label: "5 días" },
+  { value: 7, label: "7 días" },
+  { value: 14, label: "14 días" },
+  { value: 30, label: "30 días" },
+  { value: 0, label: "No caduca" },
+];
+
+export function expiryLabel(days: number | null | undefined): string {
+  const d = days ?? 2;
+  return d === 0 ? "no caduca" : `caduca en ${d} ${d === 1 ? "día" : "días"}`;
 }
