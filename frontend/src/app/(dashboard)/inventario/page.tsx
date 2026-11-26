@@ -35,7 +35,11 @@ interface Data {
   jugadores: { id: string; nombre: string }[];
 }
 
-const TABS = [{ id: "medicinas", label: "Medicinas" }] as const;
+const TABS = [
+  { id: "medicinas", label: "Medicinas" },
+  { id: "suplementos", label: "Suplementos" },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
 
 function iso(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -79,6 +83,7 @@ function InventarioInner() {
   const desde = sp.get("desde") || hace30;
   const hasta = sp.get("hasta") || hoy;
   const jugador = sp.get("jugador") || "";
+  const tab: Tab = sp.get("tab") === "suplementos" ? "suplementos" : "medicinas";
 
   const setUrl = useCallback((patch: Record<string, string>) => {
     const qs = new URLSearchParams(sp.toString());
@@ -117,12 +122,29 @@ function InventarioInner() {
 
       <div className={styles.tabs} role="tablist" aria-label="Inventario">
         {TABS.map((t) => (
-          <button key={t.id} type="button" role="tab" aria-selected className={`${styles.tab} ${styles.tabOn}`}>
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            className={tab === t.id ? `${styles.tab} ${styles.tabOn}` : styles.tab}
+            onClick={() => setUrl({ tab: t.id === "medicinas" ? "" : t.id })}
+          >
             {t.label}
           </button>
         ))}
-        <span className={styles.tabSoon} title="Se agrega cuando Nutrición comparta su planilla">Suplementos · pronto</span>
       </div>
+
+      {tab === "suplementos" ? (
+        <section className={styles.card}>
+          <h2 className={styles.cardTitle}>Suplementos</h2>
+          <p className={styles.empty}>Sin datos.</p>
+          <p className={styles.muted}>
+            Aparecerán aquí cuando Nutrición registre la suplementación de los jugadores.
+          </p>
+        </section>
+      ) : (
+      <>
 
       <div className={styles.filters}>
         <label className={styles.field}>
@@ -262,6 +284,8 @@ function InventarioInner() {
             </section>
           )}
         </>
+      )}
+      </>
       )}
     </div>
   );

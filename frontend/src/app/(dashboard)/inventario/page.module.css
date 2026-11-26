@@ -58,3 +58,4 @@
 
 .linkBtn { padding: 0; border: 0; background: none; color: #3538cd; font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
 .linkBtn:hover { text-decoration: underline; }
+.empty { margin: 4px 0; font-size: 1rem; font-weight: 600; color: #374151; }
