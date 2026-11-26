@@ -1410,6 +1410,7 @@ def create_result(request, payload: ResultIn):
         episode_id=payload.episode_id,
         recorded_at=recorded_at,
         user=request.user,
+        result_data=result_data,
     )
 
     result = ExamResult.objects.create(
@@ -6343,7 +6344,17 @@ def _serialize_episode(episode: Episode) -> dict:
         "metadata": episode.metadata or {},
         "result_count": ExamResult.objects.filter(episode=episode).count(),
         "latest_result_data": (latest.result_data if latest else {}) or {},
+        "metrics": _episode_metrics(episode),
     }
+
+
+def _episode_metrics(episode: Episode) -> dict | None:
+    """Días/partidos perdidos, severidad Fuller y fechas RTT/RTP/alta
+    (`exams.injury_metrics`). Sólo para lesiones."""
+    if (episode.template.slug or "") != "lesiones":
+        return None
+    from exams.injury_metrics import as_json, metrics
+    return as_json(metrics(episode))
 
 
 @api.get("/players/{player_id}/episodes", response=list[EpisodeOut])
@@ -6496,6 +6507,14 @@ def update_episode(request, episode_id: str, payload: EpisodePatchIn):
         # available_at is independent of status/stage, so Player.status
         # (driven by open episodes' stages) is unaffected — no recompute.
         episode.save(update_fields=["available_at", "updated_at"])
+
+    if payload.started_at is not None or payload.ended_at is not None:
+        from exams.episode_dates import set_dates
+        try:
+            set_dates(episode, started=payload.started_at, ended=payload.ended_at)
+        except ValueError as e:
+            raise HttpError(400, str(e))
+        episode.refresh_from_db()
 
     return _serialize_episode(episode)
 

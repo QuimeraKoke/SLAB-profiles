@@ -26,6 +26,7 @@ def resolve_episode(
     episode_id: Optional[str | "UUID"],  # noqa: F821
     recorded_at: datetime,
     user,
+    result_data: dict | None = None,
 ) -> Episode | None:
     """Returns the Episode this new result should link to.
 
@@ -53,9 +54,25 @@ def resolve_episode(
         player=player,
         template=template,
         status=Episode.STATUS_OPEN,
-        started_at=recorded_at,
+        started_at=injury_start(result_data, recorded_at),
         created_by=user if (user is not None and user.is_authenticated) else None,
     )
+
+
+def injury_start(result_data: dict | None, recorded_at: datetime) -> datetime:
+    """El inicio de un episodio es el día de la lesión, no el día en que se
+    registró: una lesión del sábado cargada el lunes empezó el sábado. Se toma
+    `diagnosed_at` del formulario cuando viene y no es posterior al registro.
+    En prod 22 lesiones quedaron con el inicio en la fecha de carga (hasta 14
+    días después) antes de esto; `reparar_inicio_lesiones` las corrige."""
+    from django.utils.dateparse import parse_date
+
+    raw = (result_data or {}).get("diagnosed_at")
+    d = parse_date(str(raw)[:10]) if raw else None
+    if d is None or d >= timezone.localtime(recorded_at).date():
+        return recorded_at
+    return timezone.make_aware(datetime.combine(d, datetime.min.time().replace(hour=12)),
+                               timezone.get_current_timezone())
 
 
 def _format_title(template: ExamTemplate, result_data: dict) -> str:

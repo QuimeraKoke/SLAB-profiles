@@ -88,14 +88,109 @@ interface Props {
  *   routine edit is the stage; all evolution + documents live in the bitácora
  *   (one merged timeline with stage-transition markers).
  */
+/** Fecha de un día (YYYY-MM-DD) sin corrimiento de zona horaria. */
+function formatDay(day: string | null): string {
+  if (!day) return "—";
+  const [y, m, d] = day.slice(0, 10).split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("es-CL", {
+    day: "2-digit", month: "short", year: "numeric",
+  });
+}
+
+/** Día local (YYYY-MM-DD) de un instante ISO. */
+function localDay(iso: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+const FULLER_LABEL: Record<string, string> = { Minima: "Mínima" };
+
+/** Una fila de fecha con "editar" en línea (inicio / alta de la lesión). */
+function DateRow({
+  label, value, suffix, canEdit, onSave, hint,
+}: {
+  label: string;
+  /** YYYY-MM-DD */
+  value: string;
+  suffix?: string;
+  canEdit: boolean;
+  onSave: (day: string) => Promise<void>;
+  hint?: string;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const errId = `date-err-${label.replace(/\W+/g, "-")}`;
+
+  const save = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      await onSave(draft);
+      setEditing(false);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "No se pudo guardar.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className={styles.row}>
+      <span className={styles.rowLabel}>{label}</span>
+      <span className={styles.rowValue}>
+        {editing ? (
+          <span className={styles.availEdit}>
+            <input
+              type="date"
+              value={draft}
+              max={todayStr()}
+              aria-label={label}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? errId : undefined}
+              onChange={(e) => setDraft(e.target.value)}
+            />
+            <button type="button" className={styles.tinyBtn} disabled={saving || !draft || draft === value} onClick={save}>
+              {saving ? "Guardando…" : "Guardar"}
+            </button>
+            <button type="button" className={styles.tinyBtn} onClick={() => { setEditing(false); setError(null); }}>
+              Cancelar
+            </button>
+            {error && <span id={errId} role="alert" className={styles.dateError}>{error}</span>}
+            {hint && !error && <span className={styles.muted}>{hint}</span>}
+          </span>
+        ) : (
+          <span className={styles.availEdit}>
+            {formatDay(value)}
+            {suffix && <span className={styles.muted}>{suffix}</span>}
+            {canEdit && (
+              <button type="button" className={styles.tinyBtn} onClick={() => { setDraft(value); setEditing(true); }}>
+                editar
+              </button>
+            )}
+          </span>
+        )}
+      </span>
+    </div>
+  );
+}
+
 export default function EpisodeCard({
-  episode,
+  episode: episodeProp,
   onEdit,
   continueHref,
   onContinue,
   variant = "panel",
   onChanged,
 }: Props) {
+  // Copia local: una corrección de fechas devuelve el episodio recalculado
+  // (días, partidos, severidad) sin esperar a que el padre recargue.
+  const [episode, setEpisode] = useState<Episode>(episodeProp);
+  useEffect(() => {
+    Promise.resolve().then(() => setEpisode(episodeProp));
+  }, [episodeProp]);
   const stageLabel = episode.stage_label || STAGE_LABEL[episode.stage] || episode.stage;
   const isOpen = episode.status === "open";
   const isLesiones = variant === "lesiones";
@@ -300,13 +395,30 @@ export default function EpisodeCard({
     </div>
   ) : null;
 
+  async function patchDates(body: { started_at?: string; ended_at?: string }, msg: string) {
+    const updated = await api<Episode>(`/episodes/${episode.id}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    });
+    setEpisode(updated);
+    setAvailableAt(updated.available_at);
+    setLogRefresh((n) => n + 1);
+    toast.success(msg);
+    onChanged?.();
+  }
+
   // ── Lesiones variant render ────────────────────────────────────────────
   if (isLesiones) {
     const d = episode.latest_result_data || {};
+    const m = episode.metrics;
+    const day = (n: number | null | undefined) => (n == null ? "" : ` · día ${n}`);
     const region = labelFor(template, "body_part", d.body_part);
     const lado = labelFor(template, "lado", d.lado);
     const tipo = labelFor(template, "type", d.type);
-    const severidad = labelFor(template, "severity", d.severity);
+    // Severidad Fuller calculada desde los días perdidos (no la tipeada).
+    const severidad = m?.severidad
+      ? `${FULLER_LABEL[m.severidad] ?? m.severidad}${m.en_curso ? " (provisoria)" : ""}`
+      : labelFor(template, "severity", d.severity);
     const expected = d.expected_return_date ? String(d.expected_return_date) : null;
 
     return (
@@ -323,10 +435,13 @@ export default function EpisodeCard({
           <span className={`${styles.stagePill} ${stageClass(episode.stage)}`}>{stageLabel}</span>
         </div>
 
-        <div className={styles.row}>
-          <span className={styles.rowLabel}>Inicio</span>
-          <span className={styles.rowValue}>{formatDate(episode.started_at)}</span>
-        </div>
+        <DateRow
+          label="Inicio (lesión)"
+          value={localDay(episode.started_at)}
+          canEdit={canEditEpisode}
+          hint="Día en que ocurrió la lesión."
+          onSave={(v) => patchDates({ started_at: v }, "Fecha de inicio corregida.")}
+        />
         {region && (
           <div className={styles.row}>
             <span className={styles.rowLabel}>Región</span>
@@ -339,19 +454,55 @@ export default function EpisodeCard({
             <span className={styles.rowValue}>{tipo}{severidad ? ` · ${severidad}` : ""}</span>
           </div>
         )}
+        {m?.rtt && (
+          <div className={styles.row}>
+            <span className={styles.rowLabel}>RTT (vuelta al entreno)</span>
+            <span className={styles.rowValue}>{formatDay(m.rtt)}<span className={styles.muted}>{day(m.dias_rtt)}</span></span>
+          </div>
+        )}
+        {m?.rtp ? (
+          <div className={styles.row}>
+            <span className={styles.rowLabel}>RTP (disponible p/ citar)</span>
+            <span className={styles.rowValue}>{formatDay(m.rtp)}<span className={styles.muted}>{day(m.dias_rtp)}</span></span>
+          </div>
+        ) : !m && availabilityRowReadonly}
         {expected && (
           <div className={styles.row}>
             <span className={styles.rowLabel}>Retorno estimado</span>
-            <span className={styles.rowValue}>{formatDate(expected)}</span>
+            <span className={styles.rowValue}>
+              {formatDay(expected)}
+              {m?.rtp && (() => {
+                const diff = Math.round(
+                  (new Date(m.rtp).getTime() - new Date(expected.slice(0, 10)).getTime()) / 86400000,
+                );
+                return (
+                  <span className={styles.muted}>
+                    {diff === 0 ? " · volvió en lo estimado" : diff > 0 ? ` · volvió ${diff} días después` : ` · volvió ${-diff} días antes`}
+                  </span>
+                );
+              })()}
+            </span>
           </div>
         )}
-        {episode.ended_at && (
+        {episode.status === "closed" && episode.ended_at && (
+          <DateRow
+            label="Alta médica"
+            value={localDay(episode.ended_at)}
+            suffix={day(m?.dias_alta)}
+            canEdit={canEditEpisode}
+            onSave={(v) => patchDates({ ended_at: v }, "Fecha de alta corregida.")}
+          />
+        )}
+        {m && (
           <div className={styles.row}>
-            <span className={styles.rowLabel}>Cierre</span>
-            <span className={styles.rowValue}>{formatDate(episode.ended_at)}</span>
+            <span className={styles.rowLabel}>Tiempo perdido</span>
+            <span className={styles.rowValue}>
+              {m.dias_perdidos} {m.dias_perdidos === 1 ? "día" : "días"} · {m.partidos_perdidos}{" "}
+              {m.partidos_perdidos === 1 ? "partido" : "partidos"}
+              {m.en_curso && <span className={styles.muted}> · en curso</span>}
+            </span>
           </div>
         )}
-        {availabilityRowReadonly}
 
         <div className={styles.actions}>
           {isOpen && canEditEpisode && (

@@ -24,6 +24,7 @@ from django.utils import timezone
 
 from api.scoping import players_in_category
 from core.models import DailyNote, Player
+from exams.injury_metrics import fuller
 from exams.episode_lifecycle import stage_label as _stage_label
 from exams.models import Episode
 from goals.models import Alert, AlertStatus
@@ -191,13 +192,17 @@ def _kpis(players, alerts, responded_ids, target_date) -> dict:
     }
 
 
+
 def _lesionado(p, episode, acwr_meta, wellness, player_alerts, player_notes,
                gps_compare, target_date) -> dict:
     ep = None
     if episode is not None:
         data = episode["latest_data"]
         started = timezone.localtime(episode["started_at"]).date()
-        diagnosed = _to_date(data.get("diagnosed_at")) or started
+        # El inicio del episodio YA es el día de la lesión (injury_start /
+        # reparar_inicio_lesiones) y se corrige a mano en la ficha; leer
+        # `diagnosed_at` aquí ignoraría esa corrección.
+        diagnosed = started
         expected = _to_date(data.get("expected_return_date"))
         # Real availability date ('disponible para citar') wins over the
         # per-result forecast. Days-out freezes once the player is available
@@ -213,7 +218,8 @@ def _lesionado(p, episode, acwr_meta, wellness, player_alerts, player_notes,
             "title": episode["title"] or episode["template_name"],
             "stage": episode["stage"],
             "stage_label": episode.get("stage_label") or episode["stage"] or "—",
-            "severity": data.get("severity") or None,
+            # Fuller sobre los días fuera (provisoria mientras siga fuera).
+            "severity": fuller(max(0, (end_anchor - diagnosed).days)),
             "body_part": data.get("body_part") or None,
             "diagnosed_at": diagnosed.isoformat(),
             "days_out": max(0, (end_anchor - diagnosed).days),
@@ -347,8 +353,7 @@ def _gps_compare(category, out_players, episodes, now) -> dict:
     for p in out_players:
         e = episodes.get(p.id)
         if e is not None:
-            d = _to_date((e["latest_data"] or {}).get("diagnosed_at"))
-            injured_at[p.id] = d or timezone.localtime(e["started_at"]).date()
+            injured_at[p.id] = timezone.localtime(e["started_at"]).date()  # = día de la lesión
         else:
             injured_at[p.id] = (now - timedelta(days=28)).date()
 

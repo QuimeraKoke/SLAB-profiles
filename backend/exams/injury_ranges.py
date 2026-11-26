@@ -63,6 +63,11 @@ def injury_ranges(episodes: Iterable[Episode]) -> list[dict[str, Any]]:
               .order_by("recorded_at", "created_at")):
         por_ep[r.episode_id].append(r.result_data or {})
 
+    # Días, partidos y severidad salen de las fechas (exams.injury_metrics), no
+    # de lo que se tipeó en el formulario: así todas las pantallas cuentan igual.
+    from exams.injury_metrics import metrics_for
+    calc = metrics_for([e for e in episodios if (e.template.slug or "") == SLUG])
+
     salida = []
     for ep in episodios:
         resumen: dict[str, Any] = {}
@@ -71,6 +76,12 @@ def injury_ranges(episodes: Iterable[Episode]) -> list[dict[str, Any]]:
                 v = datos.get(origen)
                 if v not in (None, ""):
                     resumen[destino] = v
+        m = calc.get(ep.pk)
+        if m is not None:
+            resumen["dias_perdidos"] = m["dias_perdidos"]
+            resumen["partidos_perdidos"] = m["partidos_perdidos"]
+            resumen["severity"] = m["severidad"]
+            resumen["severity_provisional"] = m["en_curso"]
         for clave in ("body_part", "type", "severity", "lado", "modo", "exposicion"):
             if clave in resumen:
                 resumen[clave] = _label(ep.template, clave, resumen[clave])

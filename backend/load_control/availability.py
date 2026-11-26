@@ -14,6 +14,7 @@ from django.utils import timezone
 
 from api.daily_report import _STAGE_RANK, _STATUS_LABEL, _lesionado, _open_episodes, _to_date
 from core.models import Player
+from exams.injury_metrics import fuller
 from exams.models import Episode, ExamResult
 from load_control.week import days_of
 from load_control.models import Microcycle
@@ -59,13 +60,13 @@ def availability(mc: Microcycle, *, day: date | None = None) -> dict:
             # the query bounded around New Year).
             continue
         data = latest.get(e.id, {})
-        started = _to_date(data.get("diagnosed_at")) or timezone.localtime(e.started_at).date()
+        started = timezone.localtime(e.started_at).date()  # = día de la lesión (injury_metrics)
         back_dt = e.available_at or e.ended_at
         back = timezone.localtime(back_dt).date() if back_dt else None
         history.append({
             "episode_id": str(e.id), "player_id": str(e.player_id), "name": _name(players[e.player_id]),
             "title": e.title or e.template.name, "body_part": data.get("body_part") or None,
-            "severity": data.get("severity") or None,
+            "severity": fuller((back - started).days) if back else None,
             "started": started.isoformat(), "returned": back.isoformat() if back else None,
             "days_out": (back - started).days if back else None,
         })

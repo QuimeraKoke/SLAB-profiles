@@ -414,9 +414,13 @@ class _Data:
     def injuries(self) -> list[dict]:
         from exams.models import Episode
 
+        from exams.injury_metrics import metrics_for
+
         out = []
-        for e in (self._window(Episode.objects.filter(player=self.p, template__slug="lesiones"), "started_at")
-                  .order_by("-started_at")):
+        eps = list(self._window(Episode.objects.filter(player=self.p, template__slug="lesiones"), "started_at")
+                   .select_related("template", "player").order_by("-started_at"))
+        calc = metrics_for(eps)
+        for e in eps:
             first = (ExamResult.objects.filter(episode=e).order_by("recorded_at")
                      .values_list("result_data", flat=True).first()) or {}
             last = (ExamResult.objects.filter(episode=e).order_by("-recorded_at")
@@ -427,9 +431,7 @@ class _Data:
                                         (first.get("lado") or "").lower()) if x).strip()
             start = _local(e.started_at)
             end = _local(e.ended_at) if e.ended_at else None
-            days = _num(last.get("dias_perdidos"))
-            if days is None and end:
-                days = (end - start).days
+            days = calc[e.pk]["dias_perdidos"]  # desde las fechas (exams.injury_metrics)
             out.append({"date": start, "what": what, "zone": zone, "days": days, "end": end})
         return out
 

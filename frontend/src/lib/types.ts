@@ -179,6 +179,23 @@ export interface Episode {
   metadata: Record<string, unknown>;
   result_count: number;
   latest_result_data: Record<string, unknown>;
+  /** Lesiones: cifras calculadas desde las fechas (backend exams/injury_metrics). */
+  metrics?: InjuryMetrics | null;
+}
+
+export interface InjuryMetrics {
+  inicio: string;
+  rtt: string | null;
+  rtp: string | null;
+  alta: string | null;
+  dias_rtt: number | null;
+  dias_rtp: number | null;
+  dias_alta: number | null;
+  dias_perdidos: number;
+  partidos_perdidos: number;
+  /** Bandas de Fuller; provisoria mientras `en_curso`. */
+  severidad: string | null;
+  en_curso: boolean;
 }
 
 export type ContractType = "permanent" | "loan_in" | "loan_out" | "youth";

@@ -398,3 +398,6 @@
 .tinyBtn:disabled { opacity: 0.5; cursor: default; }
 .tinyBtn:hover:not(:disabled) { background: #f6f8fc; }
 .muted { color: #98a2b3; }
+
+/* Error al corregir una fecha (inicio / alta): bajo el input, en su línea. */
+.dateError { flex-basis: 100%; color: #b42318; font-size: 12px; }

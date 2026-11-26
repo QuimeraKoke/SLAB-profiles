@@ -331,15 +331,16 @@ class _Data:
         per stage (aguda, …, closed), and listing records repeats it."""
         from exams.models import Episode
 
+        from exams.injury_metrics import metrics_for
+
         out = []
-        for e in (Episode.objects.filter(player=self.player, template__slug="lesiones",
-                                         started_at__gte=self.desde)
-                  .order_by("-started_at")[:6]):
-            dias = None
-            row = (ExamResult.objects.filter(episode=e).order_by("-recorded_at")
-                   .values_list("result_data", flat=True).first())
-            if row:
-                dias = _num(row.get("dias_perdidos"))
+        eps = list(Episode.objects.filter(player=self.player, template__slug="lesiones",
+                                          started_at__gte=self.desde)
+                   .select_related("template", "player").order_by("-started_at")[:6])
+        calc = metrics_for(eps)
+        for e in eps:
+            # Días calculados desde las fechas (exams.injury_metrics).
+            dias = calc[e.pk]["dias_perdidos"]
             out.append({
                 "date": e.started_at.astimezone(_TZ).date(),
                 "end": e.ended_at.astimezone(_TZ).date() if e.ended_at else None,

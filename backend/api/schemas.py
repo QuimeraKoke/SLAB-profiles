@@ -567,6 +567,8 @@ class EpisodeOut(Schema):
     metadata: dict[str, Any] = {}
     result_count: int = 0
     latest_result_data: dict[str, Any] = {}
+    # Lesiones: cifras calculadas (exams.injury_metrics). None en otras plantillas.
+    metrics: dict[str, Any] | None = None
 
 
 class InjuryRangeOut(Schema):
@@ -597,6 +599,10 @@ class EpisodePatchIn(Schema):
 
     status: str | None = None  # "closed"
     available_at: str | None = None  # ISO date/datetime, or "clear" to unset
+    # Correcciones de fecha (YYYY-MM-DD). `started_at` = día de la lesión;
+    # `ended_at` = fecha del alta, sólo en lesiones cerradas.
+    started_at: str | None = None
+    ended_at: str | None = None
 
 
 class StageAdvanceIn(Schema):

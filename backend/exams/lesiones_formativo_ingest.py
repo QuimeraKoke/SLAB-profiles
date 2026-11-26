@@ -489,13 +489,9 @@ REVISAR_DIAS = 180      # open this long → ask the club whether it is still op
 
 
 def severidad(dias: int | None) -> str | None:
-    """Fuller et al. (2006) time-loss bands."""
-    if dias is None:
-        return None
-    if dias == 0:
-        return "Sin tiempo perdido"
-    return ("Minima" if dias <= 3 else "Leve" if dias <= 7
-            else "Moderada" if dias <= 28 else "Severa")
+    """Fuller et al. (2006) time-loss bands — see `exams.injury_metrics`."""
+    from exams.injury_metrics import fuller
+    return fuller(dias)
 
 
 @dataclass
