@@ -1,0 +1,120 @@
+.page { display: flex; flex-direction: column; gap: 12px; padding: 24px 16px 48px; color: #111827; min-width: 0; }
+.header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.h1 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1.4rem; }
+.sub { margin: 4px 0 0; color: #6b7280; font-size: 0.9rem; }
+.headerActions { display: flex; gap: 8px; flex-wrap: wrap; }
+.muted { color: #9ca3af; font-size: 0.88rem; }
+.error { padding: 10px 14px; border-radius: 8px; background: #fef3f2; color: #b42318; font-size: 0.9rem; }
+
+.primaryBtn, .secondaryBtn, .dangerBtn {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 8px 14px;
+  border-radius: 8px; font: inherit; font-size: 0.88rem; font-weight: 600; cursor: pointer;
+}
+.primaryBtn { border: 0; background: #4f46e5; color: #fff; }
+.primaryBtn:disabled { background: #c7c9f5; cursor: default; }
+.secondaryBtn { border: 1px solid #d1d5db; background: #fff; color: #111827; }
+.dangerBtn { border: 1px solid #fecdca; background: #fff; color: #b42318; }
+.linkBtn { border: 0; background: none; padding: 4px 0; color: #3538cd; font: inherit; font-size: 0.86rem; font-weight: 600; cursor: pointer; }
+
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.toolbar select, .search {
+  min-height: 38px; padding: 6px 10px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; font: inherit; font-size: 0.9rem;
+}
+.search { flex: 0 1 220px; min-width: 0; }
+.check { display: inline-flex; align-items: center; gap: 6px; font-size: 0.86rem; color: #374151; }
+.weekNav { display: inline-flex; align-items: center; gap: 6px; }
+.weekNav button {
+  min-width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid #d1d5db; border-radius: 8px; background: #fff; cursor: pointer;
+}
+.weekLabel { font-weight: 600; font-size: 0.92rem; }
+.todayBtn { padding: 0 12px; font: inherit; font-size: 0.85rem; font-weight: 600; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.78rem; color: #4b5563; }
+.legendItem { display: inline-flex; align-items: center; gap: 5px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
+
+/* ── grilla (escritorio) ─────────────────────────────────────────────── */
+.gridWrap { overflow-x: auto; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; }
+.grid { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 980px; font-size: 0.84rem; }
+.grid th, .grid td { border-bottom: 1px solid #f1f2f4; border-right: 1px solid #f1f2f4; vertical-align: top; padding: 6px; }
+.grid thead th { position: sticky; top: 0; background: #f9fafb; z-index: 1; text-align: left; font-weight: 600; }
+.playerCol { position: sticky; left: 0; background: #fff; z-index: 2; min-width: 170px; text-align: left; }
+.grid thead .playerCol { z-index: 3; background: #f9fafb; }
+.playerName { display: block; font-weight: 600; }
+.playerPos { display: block; font-size: 0.74rem; color: #9ca3af; font-weight: 400; }
+.todayCol { background: #f5f7ff !important; }
+.dayHead { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.md, .mdMatch { font-size: 0.7rem; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: #eef2ff; color: #3538cd; white-space: nowrap; }
+.mdMatch { background: #111827; color: #fff; }
+.match { font-size: 0.72rem; color: #6b7280; font-weight: 400; margin: 2px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
+
+.cell { display: flex; flex-direction: column; gap: 4px; min-height: 30px; }
+.chip {
+  display: flex; align-items: center; gap: 5px; width: 100%; padding: 3px 6px; border: 1px solid #e5e7eb;
+  border-left: 4px solid; border-radius: 6px; background: #fff; font: inherit; font-size: 0.78rem; text-align: left; cursor: pointer;
+}
+.chip:hover { background: #f9fafb; }
+.chipStatus { color: #4b5563; flex: none; }
+.chipText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.addCell {
+  align-self: flex-start; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 22px;
+  border: 1px dashed #c7cad1; border-radius: 6px; background: none; color: #6b7280; cursor: pointer; opacity: .55;
+}
+.addCell:hover, .addCell:focus-visible { opacity: 1; border-color: #6366f1; color: #3538cd; }
+
+/* ── celular ─────────────────────────────────────────────────────────── */
+.mobile { display: none; }
+@media (max-width: 720px) {
+  .gridWrap { display: none; }
+  .mobile { display: flex; flex-direction: column; gap: 10px; }
+  .page { padding: 16px 12px 40px; }
+}
+.dayTabs { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.dayTab, .dayTabOn {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; border: 1px solid #e5e7eb;
+  border-radius: 8px; background: #fff; font: inherit; font-size: 0.72rem; color: #4b5563; cursor: pointer;
+}
+.dayTabOn { border-color: #4f46e5; background: #eef2ff; color: #111827; font-weight: 700; }
+.dayTabNum { font-size: 1rem; font-weight: 700; }
+.cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.card { border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.cardHead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.card .chip { font-size: 0.86rem; padding: 8px 10px; }
+.card .addCell { width: 100%; height: 34px; opacity: 1; }
+
+/* ── modales ─────────────────────────────────────────────────────────── */
+.form { display: flex; flex-direction: column; gap: 12px; }
+.formGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 14px; }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; color: #374151; min-width: 0; }
+.field input, .field select { padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px; font: inherit; font-size: 16px; min-width: 0; background: #fff; }
+.actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding-top: 4px; }
+.spacer { flex: 1; }
+.daysPick { display: flex; flex-wrap: wrap; gap: 6px; border: 0; padding: 0; margin: 0; }
+.daysPick legend, .playersPick legend { font-size: 0.8rem; color: #374151; margin-bottom: 6px; padding: 0; }
+.dayOpt, .dayOn {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid #d1d5db; border-radius: 999px;
+  font-size: 0.84rem; cursor: pointer; background: #fff;
+}
+.dayOn { border-color: #6366f1; background: #eef2ff; font-weight: 600; }
+.dayOpt input, .dayOn input { margin: 0; }
+.playersPick { border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 12px; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.pickTools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.playersList { max-height: 280px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 2px 12px; }
+.person { display: flex; align-items: center; gap: 8px; padding: 6px 2px; font-size: 0.9rem; cursor: pointer; }
+.person input { width: 18px; height: 18px; }
+
+.notice { padding: 10px 14px; border-radius: 8px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; font-size: 0.9rem; }
+.notice a { color: #1d4ed8; font-weight: 600; }
+
+.viewTabs { display: flex; gap: 4px; border-bottom: 1px solid #e5e7eb; }
+.view, .viewOn {
+  min-height: 40px; padding: 8px 14px; border: 0; border-bottom: 2px solid transparent; background: none;
+  font: inherit; font-size: 0.92rem; font-weight: 600; color: #4b5563; cursor: pointer;
+}
+.viewOn { color: #111827; border-bottom-color: #111827; }
+.dayView { display: flex; flex-direction: column; gap: 10px; max-width: 760px; }
+.recordList { display: flex; flex-direction: column; gap: 10px; }
+.recordBox { border: 1px solid #e5e7eb; border-radius: 10px; padding: 8px 10px; }
+.recordBox summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; padding: 4px 0; }
+.recordBox[open] summary { margin-bottom: 8px; }

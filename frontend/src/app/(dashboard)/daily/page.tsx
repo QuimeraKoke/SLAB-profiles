@@ -22,6 +22,7 @@ import RosterTable, { RosterRow } from "@/components/equipo/RosterTable";
 import DismissAlertButton from "@/components/daily/DismissAlertButton";
 import LesionadoCard from "@/components/daily/LesionadoCard";
 import KineTable from "@/components/daily/KineTable";
+import KinePlanSection from "@/components/daily/KinePlanSection";
 import NoteModal from "@/components/daily/NoteModal";
 import CreateAlertModal from "@/components/daily/CreateAlertModal";
 import NotesPanel from "@/components/daily/NotesPanel";
@@ -384,12 +385,20 @@ export default function DailyPage() {
               <span className={styles.sectionNum}>2</span>
               Plan kinésico
             </h2>
-            <KineTable
-              date={date}
-              injured={data.lesionados}
-              entries={data.kine}
-              players={data.players}
-            />
+            {categoryId && <KinePlanSection categoryId={categoryId} date={date} />}
+            {/* Tabla de texto libre anterior (core.KineDailyEntry): sólo si ese
+                día tiene filas, para no perder lo ya cargado. */}
+            {data.kine.length > 0 && (
+              <details className={styles.legacyKine}>
+                <summary>Plan kinésico · formato anterior ({data.kine.length})</summary>
+                <KineTable
+                  date={date}
+                  injured={data.lesionados}
+                  entries={data.kine}
+                  players={data.players}
+                />
+              </details>
+            )}
           </section>
 
           {/* ── 3 · Alertas ── */}

@@ -451,3 +451,6 @@
   align-self: flex-start;
   margin-top: 8px;
 }
+
+.legacyKine { margin-top: 10px; border: 1px dashed #d1d5db; border-radius: 10px; padding: 8px 12px; }
+.legacyKine summary { cursor: pointer; font-size: 0.86rem; font-weight: 600; color: #6b7280; }

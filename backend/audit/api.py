@@ -27,6 +27,9 @@ MODEL_LABEL = {
     "core.Player": "Jugador", "core.DailyNote": "Nota diaria", "core.KineDailyEntry": "Plan kinésico",
     "core.PlayerCallUp": "Convocatoria", "core.Contract": "Contrato", "attachments.Attachment": "Adjunto",
     "core.StaffMembership": "Accesos de usuario", "auth.User": "Usuario", "core.Club": "Club",
+    "kine_plan.KineTask": "Planificación kinésica", "kine_plan.KineTaskItem": "Ejercicio planificado",
+    "kine_plan.KineActivity": "Maestro de ejercicios", "kine_plan.KineProtocol": "Protocolo kinésico",
+    "kine_plan.KineArea": "Área kinésica",
 }
 ACTION_LABEL = dict(ChangeEvent.ACTIONS)
 

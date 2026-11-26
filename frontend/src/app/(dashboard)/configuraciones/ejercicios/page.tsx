@@ -7,6 +7,7 @@ import { Download, Dumbbell, Plus, Upload } from "lucide-react";
 import { ApiError } from "@/lib/api";
 import Modal from "@/components/ui/Modal/Modal";
 import { useToast } from "@/components/ui/Toast/Toast";
+import KineConfigTabs from "@/components/kine/KineConfigTabs";
 import {
   type ImportPreview,
   type KineActivity,
@@ -104,6 +105,8 @@ function MaestroInner() {
           </div>
         )}
       </header>
+
+      <KineConfigTabs />
 
       <div className={styles.filters}>
         <input type="search" className={styles.search} placeholder="Buscar por nombre o región…"

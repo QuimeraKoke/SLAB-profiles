@@ -48,6 +48,11 @@ def _player_of(model_label, obj):
         return obj.player, f"Nota diaria · {obj.date:%d-%m-%Y}" if obj.date else "Nota diaria"
     if model_label == "core.KineDailyEntry":
         return obj.player, f"Plan kinésico · {obj.date:%d-%m-%Y}" if obj.date else "Plan kinésico"
+    if model_label == "kine_plan.KineTask":
+        return obj.player, f"Planificación kinésica · {obj.area.name} · {obj.date:%d-%m-%Y}"
+    if model_label == "kine_plan.KineTaskItem":
+        t = obj.task
+        return t.player, f"Planificación kinésica · {t.area.name} · {t.date:%d-%m-%Y} · {obj.activity.name}"
     if model_label == "core.PlayerCallUp":
         return obj.player, "Convocatoria"
     if model_label == "core.Contract":
@@ -76,6 +81,8 @@ def _club_of(model_label, obj, player):
         return str(obj.club_id)
     if model_label == "core.Club":
         return str(obj.pk)
+    if model_label in ("kine_plan.KineArea", "kine_plan.KineActivity", "kine_plan.KineProtocol"):
+        return str(obj.club_id)
     if model_label == "auth.User":
         from core.models import StaffMembership
         cid = StaffMembership.objects.filter(user_id=obj.pk).values_list("club_id", flat=True).first()
@@ -90,6 +97,12 @@ def _label_of(model_label, obj):
         return f"Accesos de {obj.user.email}" if obj.user_id else "Accesos"
     if model_label == "core.Club":
         return f"Club: {obj.name}"
+    if model_label == "kine_plan.KineArea":
+        return f"Área kinésica: {obj.name}"
+    if model_label == "kine_plan.KineActivity":
+        return f"Ejercicio: {obj.name}"
+    if model_label == "kine_plan.KineProtocol":
+        return f"Protocolo: {obj.name}"
     return ""
 
 
@@ -97,9 +110,11 @@ def tracked_models():
     from attachments.models import Attachment
     from core.models import Club, Contract, DailyNote, KineDailyEntry, Player, PlayerCallUp, StaffMembership
     from exams.models import Episode, EpisodeNote, ExamResult
+    from kine_plan.models import KineActivity, KineArea, KineProtocol, KineTask, KineTaskItem
 
     return [ExamResult, Episode, EpisodeNote, Player, DailyNote, KineDailyEntry, PlayerCallUp,
-            Contract, Attachment, StaffMembership, Club, get_user_model()]
+            Contract, Attachment, StaffMembership, Club, get_user_model(),
+            KineTask, KineTaskItem, KineActivity, KineProtocol, KineArea]
 
 
 # ── Serialisation ──────────────────────────────────────────────────────────

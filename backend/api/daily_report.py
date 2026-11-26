@@ -607,10 +607,14 @@ def _last_daily(category, pids, target_date) -> dict | None:
             player__in=players_in_category(category), kind=DailyNote.KIND_PAUTA, date__lt=target_date,
         ).values_list("date", flat=True)
     )
+    from kine_plan.models import KineTask
+
     kine_dates = set(
         KineDailyEntry.objects.filter(
             player__in=players_in_category(category), date__lt=target_date,
         ).values_list("date", flat=True)
+    ) | set(  # planificación kinésica (reemplaza al Plan kinésico de texto libre)
+        KineTask.objects.filter(week__category=category, date__lt=target_date).values_list("date", flat=True)
     )
     dates = note_dates | kine_dates
     if not dates:
@@ -623,7 +627,7 @@ def _last_daily(category, pids, target_date) -> dict | None:
         ).count(),
         "kine": KineDailyEntry.objects.filter(
             player__in=players_in_category(category), date=d,
-        ).count(),
+        ).count() + KineTask.objects.filter(week__category=category, date=d).values("player_id").distinct().count(),
         "wellness_responded": len(_responded_on(category, pids, d)),
         "wellness_expected": len(pids),
     }

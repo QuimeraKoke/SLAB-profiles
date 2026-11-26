@@ -160,3 +160,331 @@ class ActivityMasterTests(KineBase):
         out = self.client_for(self.coord).post(
             "/api/kine/activities/import", data={"file": SimpleUploadedFile("c.xlsx", buf.getvalue())}).json()
         self.assertEqual([r["name"] for r in out["rows"]], ["Copenhague"])
+
+
+class AreasAndProtocolsTests(KineBase):
+    def setUp(self):
+        self.nordico = KineActivity.objects.create(club=self.club, name="Nórdico excéntrico", kind="series",
+                                                   sets=3, reps="6", load_unit="peso corporal")
+        self.nordico.areas.add(self.gym)
+        self.masaje = KineActivity.objects.create(club=self.club, name="Masaje de descarga", kind="tiempo",
+                                                  duration_min=20)
+        self.masaje.areas.add(self.masoterapia)
+
+    def proto(self, **kw):
+        return json.dumps({"name": "Prevención isquios", "area_id": str(self.gym.id), "when": "MD-4 y MD-3",
+                           "items": [{"activity_id": str(self.nordico.id), "sets": 3, "reps": "6"}], **kw})
+
+    def test_coordinator_sets_area_responsables(self):
+        c = self.client_for(self.coord)
+        staff = c.get("/api/kine/staff").json()["staff"]
+        self.assertIn(self.maso.id, [s["id"] for s in staff])
+        r = c.patch(f"/api/kine/areas/{self.masoterapia.id}", data=json.dumps({
+            "name": "Masoterapia", "color": "#c026d3", "department_id": str(self.maso_dept.id),
+            "responsable_ids": [self.maso.id]}), content_type="application/json")
+        self.assertEqual(r.status_code, 200, r.content[:300])
+        self.assertEqual([x["id"] for x in r.json()["responsables"]], [self.maso.id])
+
+    def test_area_staff_cannot_configure_areas(self):
+        r = self.client_for(self.maso).patch(f"/api/kine/areas/{self.masoterapia.id}", data=json.dumps({
+            "name": "X", "responsable_ids": []}), content_type="application/json")
+        self.assertEqual(r.status_code, 403)
+
+    def test_responsable_must_belong_to_the_club(self):
+        outsider = User.objects.create_user("fuera", password="x")
+        r = self.client_for(self.coord).patch(f"/api/kine/areas/{self.gym.id}", data=json.dumps({
+            "name": "Gimnasio", "responsable_ids": [outsider.id]}), content_type="application/json")
+        self.assertEqual(r.status_code, 400)
+
+    def test_protocol_create_update_keeps_item_order(self):
+        c = self.client_for(self.coord)
+        p = c.post("/api/kine/protocols", data=self.proto(), content_type="application/json").json()
+        self.assertEqual([i["activity_name"] for i in p["items"]], ["Nórdico excéntrico"])
+        cope = KineActivity.objects.create(club=self.club, name="Copenhague", kind="series")
+        cope.areas.add(self.gym)
+        r = c.patch(f"/api/kine/protocols/{p['id']}", data=self.proto(items=[
+            {"activity_id": str(cope.id), "sets": 3, "reps": "8"},
+            {"activity_id": str(self.nordico.id), "sets": 4, "reps": "5"}]), content_type="application/json")
+        items = r.json()["items"]
+        self.assertEqual([(i["activity_name"], i["sets"]) for i in items], [("Copenhague", 3), ("Nórdico excéntrico", 4)])
+
+    def test_area_staff_edits_protocols_only_of_its_area(self):
+        c = self.client_for(self.maso)
+        r = c.post("/api/kine/protocols", data=self.proto(), content_type="application/json")
+        self.assertEqual(r.status_code, 403)  # Gimnasio no es suya
+        r = c.post("/api/kine/protocols", data=json.dumps({
+            "name": "Recuperación MD+1", "area_id": str(self.masoterapia.id),
+            "items": [{"activity_id": str(self.masaje.id), "duration_min": 20}]}), content_type="application/json")
+        self.assertEqual(r.status_code, 200, r.content[:300])
+
+    def test_protocol_needs_items_and_unique_name(self):
+        c = self.client_for(self.coord)
+        self.assertEqual(c.post("/api/kine/protocols", data=self.proto(items=[]),
+                                content_type="application/json").status_code, 400)
+        c.post("/api/kine/protocols", data=self.proto(), content_type="application/json")
+        self.assertEqual(c.post("/api/kine/protocols", data=self.proto(name="prevención ISQUIOS"),
+                                content_type="application/json").status_code, 400)
+
+
+class WeekBase(KineBase):
+    """Datos comunes de la semana (sin tests propios)."""
+
+    def setUp(self):
+        from datetime import date, datetime, timedelta
+        from django.utils import timezone
+
+        from core.models import Category, Player
+        from events.models import Event
+
+        from .models import KineProtocol, KineProtocolItem
+
+        self.cat = Category.objects.create(club=self.club, name="Primer Equipo")
+        self.p1 = Player.objects.create(category=self.cat, first_name="Ana", last_name="Uno")
+        self.p2 = Player.objects.create(category=self.cat, first_name="Beto", last_name="Dos")
+        from core.models import StaffMembership
+        for m in StaffMembership.objects.filter(user__in=[self.coord, self.maso]):
+            m.all_categories = True
+            m.save()
+        self.monday = date(2026, 11, 23)
+        # Partido el sábado 28 → jueves MD-2, viernes MD-1, domingo MD+1.
+        Event.objects.create(club=self.club, department=self.maso_dept, event_type=Event.TYPE_MATCH,
+                             title="U. de Chile vs Colo-Colo", category=self.cat, scope=Event.SCOPE_CATEGORY,
+                             starts_at=timezone.make_aware(datetime(2026, 11, 28, 17, 0)))
+        self.nordico = KineActivity.objects.create(club=self.club, name="Nórdico", kind="series", sets=3, reps="6")
+        self.cope = KineActivity.objects.create(club=self.club, name="Copenhague", kind="series", sets=3, reps="8")
+        self.masaje = KineActivity.objects.create(club=self.club, name="Masaje", kind="tiempo", duration_min=20)
+        self.proto = KineProtocol.objects.create(club=self.club, area=self.gym, name="Prevención isquios")
+        KineProtocolItem.objects.create(protocol=self.proto, activity=self.nordico, order=0, sets=3, reps="6")
+        KineProtocolItem.objects.create(protocol=self.proto, activity=self.cope, order=1, sets=3, reps="8")
+        self.c = self.client_for(self.coord)
+
+    def week(self, client=None, start="2026-11-25"):
+        r = (client or self.c).get(f"/api/kine/week?category_id={self.cat.id}&start={start}")
+        self.assertEqual(r.status_code, 200, r.content[:300])
+        return r.json()
+
+    def post(self, client=None, **kw):
+        body = {"category_id": str(self.cat.id), "player_ids": [str(self.p1.id)], "dates": ["2026-11-24"],
+                "area_id": str(self.gym.id), **kw}
+        return (client or self.c).post("/api/kine/tasks", data=json.dumps(body), content_type="application/json")
+
+
+
+class WeekTests(WeekBase):
+    """1.4 — la semana: días con MD, planificar (suelto y por protocolo), editar, copiar."""
+
+    def test_week_days_carry_md_labels_from_matches(self):
+        w = self.week()
+        self.assertEqual(w["start"], "2026-11-23")  # cualquier día → su lunes
+        md = {d["date"]: d["md"] for d in w["days"]}
+        self.assertEqual((md["2026-11-26"], md["2026-11-27"], md["2026-11-28"], md["2026-11-29"]),
+                         ("MD-2", "MD-1", "MD", "MD+1"))
+        self.assertIn("Colo-Colo", [d for d in w["days"] if d["date"] == "2026-11-28"][0]["match"])
+        self.assertEqual(len(w["players"]), 2)
+
+    def test_apply_protocol_to_several_players_and_days(self):
+        r = self.post(player_ids=[str(self.p1.id), str(self.p2.id)], dates=["2026-11-24", "2026-11-25"],
+                      protocol_id=str(self.proto.id))
+        self.assertEqual(r.json()["created"], 4)
+        w = self.week()
+        self.assertEqual(len(w["tasks"]), 4)
+        t = w["tasks"][0]
+        self.assertEqual([(i["activity_name"], i["sets"], i["reps"]) for i in t["items"]],
+                         [("Nórdico", 3, "6"), ("Copenhague", 3, "8")])
+        self.assertEqual(t["protocol"]["name"], "Prevención isquios")
+        self.assertIsNone(t["progress"])  # sin registro ≠ 0 %
+
+    def test_adjust_one_player_without_touching_the_others(self):
+        self.post(player_ids=[str(self.p1.id), str(self.p2.id)], protocol_id=str(self.proto.id))
+        tasks = self.week()["tasks"]
+        t1 = next(t for t in tasks if t["player_id"] == str(self.p1.id))
+        r = self.c.patch(f"/api/kine/tasks/{t1['id']}", data=json.dumps({"objective": "carga reducida", "items": [
+            {"activity_id": str(self.nordico.id), "sets": 2, "reps": "6"}]}), content_type="application/json")
+        self.assertEqual(r.json()["items"][0]["sets"], 2)
+        t2 = next(t for t in self.week()["tasks"] if t["player_id"] == str(self.p2.id))
+        self.assertEqual(t2["items"][0]["sets"], 3)
+
+    def test_area_staff_only_plans_and_sees_its_area(self):
+        maso = self.client_for(self.maso)
+        self.assertEqual(self.post(client=maso).status_code, 403)  # Gimnasio
+        r = self.post(client=maso, area_id=str(self.masoterapia.id),
+                      items=[{"activity_id": str(self.masaje.id), "duration_min": 20}])
+        self.assertEqual(r.status_code, 200, r.content[:300])
+        self.post(protocol_id=str(self.proto.id))  # la coordinación agrega gimnasio
+        self.assertEqual([t["area"]["name"] for t in self.week(client=maso)["tasks"]], ["Masoterapia"])
+        self.assertEqual(len(self.week()["tasks"]), 2)
+
+    def test_task_needs_items_and_valid_player(self):
+        self.assertEqual(self.post().status_code, 400)
+        from core.models import Category, Player
+        other = Player.objects.create(category=Category.objects.create(club=self.club, name="Sub 20"),
+                                      first_name="X", last_name="Y")
+        self.assertEqual(self.post(player_ids=[str(other.id)], protocol_id=str(self.proto.id)).status_code, 400)
+
+    def test_copy_week_without_execution_and_without_duplicates(self):
+        from .models import KineTask, KineTaskItem
+        self.post(player_ids=[str(self.p1.id)], dates=["2026-11-24"], protocol_id=str(self.proto.id))
+        KineTaskItem.objects.update(done_reps=[6, 6, 6])
+        KineTask.objects.update(status="done")
+        body = json.dumps({"category_id": str(self.cat.id), "from_start": "2026-11-23", "to_start": "2026-11-30"})
+        r = self.c.post("/api/kine/week/copy", data=body, content_type="application/json")
+        self.assertEqual(r.json(), {"created": 1, "skipped": 0})
+        nt = self.week(start="2026-12-01")["tasks"][0]
+        self.assertEqual((nt["date"], nt["status"], nt["items"][0]["done_reps"]), ("2026-12-01", "planned", None))
+        r = self.c.post("/api/kine/week/copy", data=body, content_type="application/json")
+        self.assertEqual(r.json(), {"created": 0, "skipped": 1})
+
+    def test_delete_task(self):
+        self.post(protocol_id=str(self.proto.id))
+        tid = self.week()["tasks"][0]["id"]
+        self.assertEqual(self.c.delete(f"/api/kine/tasks/{tid}").status_code, 200)
+        self.assertEqual(self.week()["tasks"], [])
+
+
+class ExecutionTests(WeekBase):
+    """1.5 — registrar lo realizado: todo completo, parcial por series, no realizada, deshacer."""
+
+    def setUp(self):
+        super().setUp()
+        self.post(player_ids=[str(self.p1.id)], dates=["2026-11-24"], protocol_id=str(self.proto.id))
+        self.task = self.week()["tasks"][0]
+
+    def rec(self, client=None, **body):
+        return (client or self.c).post(f"/api/kine/tasks/{self.task['id']}/record", data=json.dumps(body),
+                                       content_type="application/json")
+
+    def test_complete_marks_everything_as_prescribed(self):
+        t = self.rec(action="complete").json()
+        self.assertEqual(t["status"], "done")
+        self.assertEqual(t["progress"], 1.0)
+        self.assertEqual([i["done_reps"] for i in t["items"]], [[6, 6, 6], [8, 8, 8]])
+
+    def test_partial_reps_give_partial_status_and_progress(self):
+        nord, cope = self.task["items"]
+        t = self.rec(items=[{"id": nord["id"], "done_reps": [6, 6, 4]},
+                            {"id": cope["id"], "done_reps": [8, 8, 8]}]).json()
+        self.assertEqual(t["status"], "partial")
+        # Nórdico 16/18 = 0,889 · Copenhague 1 → promedio 0,944
+        self.assertAlmostEqual(t["progress"], 0.944, places=3)
+
+    def test_unrecorded_item_keeps_task_partial_not_zero(self):
+        nord = self.task["items"][0]
+        t = self.rec(items=[{"id": nord["id"], "done_reps": [6, 6, 6]}]).json()
+        self.assertEqual((t["status"], t["progress"]), ("partial", 1.0))
+
+    def test_not_done_requires_reason(self):
+        self.assertEqual(self.rec(action="not_done").status_code, 400)
+        t = self.rec(action="not_done", reason="No se presentó").json()
+        self.assertEqual((t["status"], t["reason"], t["progress"]), ("not_done", "No se presentó", 0.0))
+
+    def test_reset_back_to_planned(self):
+        self.rec(action="complete")
+        t = self.rec(action="reset").json()
+        self.assertEqual((t["status"], t["progress"], t["items"][0]["done_reps"]), ("planned", None, None))
+
+    def test_only_the_area_can_record(self):
+        self.assertEqual(self.rec(client=self.client_for(self.maso), action="complete").status_code, 403)
+
+    def test_day_lists_only_my_areas(self):
+        r = self.c.get(f"/api/kine/day?category_id={self.cat.id}&date=2026-11-24").json()
+        self.assertEqual([t["player_name"] for t in r["tasks"]], ["Ana Uno"])
+        self.assertIn("No se presentó", r["reasons"])
+        r = self.client_for(self.maso).get(f"/api/kine/day?category_id={self.cat.id}&date=2026-11-24").json()
+        self.assertEqual(r["tasks"], [])
+
+    def test_editing_plan_keeps_recorded_items(self):
+        nord, cope = self.task["items"]
+        self.rec(items=[{"id": nord["id"], "done_reps": [6, 6, 4]}])
+        r = self.c.patch(f"/api/kine/tasks/{self.task['id']}", data=json.dumps({"items": [
+            {"activity_id": str(self.nordico.id), "sets": 3, "reps": "6"}]}), content_type="application/json")
+        self.assertEqual(r.json()["items"][0]["done_reps"], [6, 6, 4])
+
+
+class PlayerFlagsTests(WeekBase):
+    def test_week_and_day_flag_players_with_alerts_or_injury(self):
+        from goals.models import Alert
+        Alert.objects.create(player=self.p1, source_type="threshold", severity="warning", message="CK alta")
+        Alert.objects.create(player=self.p1, source_type="molestia", severity="critical", message="Molestia isquio")
+        self.p2.status = "injured"
+        self.p2.save(update_fields=["status"])
+        from datetime import datetime
+        from django.utils import timezone as tz
+        from exams.models import Episode, ExamResult, ExamTemplate
+        lt = ExamTemplate.objects.create(name="Lesiones", slug="lesiones", department=self.maso_dept, is_episodic=True,
+                                         config_schema={"fields": [{"key": "stage", "type": "categorical",
+                                                                    "options": ["aguda", "rtt"]}]},
+                                         episode_config={"stage_field": "stage", "closed_stage": "closed"})
+        ep = Episode.objects.create(player=self.p2, template=lt, stage="aguda", title="Desgarro — Isquiotibial",
+                                    started_at=tz.make_aware(datetime(2026, 11, 20, 12)))
+        ExamResult.objects.create(player=self.p2, template=lt, episode=ep, recorded_at=ep.started_at,
+                                  result_data={"stage": "aguda", "expected_return_date": "2026-12-10"})
+        # Crear la lesión recalcula el estado del jugador; se fija después.
+        from core.models import Player
+        Player.objects.filter(pk=self.p2.pk).update(status="injured")
+        flags = self.week()["flags"]
+        self.assertEqual((flags[str(self.p1.id)]["alerts"], flags[str(self.p1.id)]["severity"]), (2, "critical"))
+        inj = flags[str(self.p2.id)]["injuries"][0]
+        self.assertEqual((inj["title"], inj["since"], inj["expected_return"]),
+                         ("Desgarro — Isquiotibial", "2026-11-20", "2026-12-10"))
+        self.assertEqual(flags[str(self.p2.id)]["status_label"], "Lesionado")
+        self.post(player_ids=[str(self.p1.id)], protocol_id=str(self.proto.id))
+        day = self.c.get(f"/api/kine/day?category_id={self.cat.id}&date=2026-11-24").json()
+        self.assertIn("Molestia isquio", day["flags"][str(self.p1.id)]["messages"])
+
+
+class DailyPlanTests(WeekBase):
+    def test_daily_shows_yesterday_and_today(self):
+        self.post(player_ids=[str(self.p1.id)], dates=["2026-11-24", "2026-11-25"], protocol_id=str(self.proto.id))
+        r = self.c.get(f"/api/kine/daily?category_id={self.cat.id}&date=2026-11-25").json()
+        self.assertEqual((r["yesterday"]["date"], len(r["yesterday"]["tasks"])), ("2026-11-24", 1))
+        self.assertEqual((r["today"]["date"], len(r["today"]["tasks"])), ("2026-11-25", 1))
+        self.assertEqual(r["today"]["tasks"][0]["player_name"], "Ana Uno")
+        self.assertEqual(len(r["players"]), 2)
+
+    def test_last_daily_recap_counts_kine_tasks(self):
+        from datetime import date
+        from api.daily_report import _last_daily
+        self.post(player_ids=[str(self.p1.id), str(self.p2.id)], dates=["2026-11-24"], protocol_id=str(self.proto.id))
+        rec = _last_daily(self.cat, [self.p1.id, self.p2.id], date(2026, 11, 25))
+        self.assertEqual((rec["date"], rec["kine"]), ("2026-11-24", 2))
+
+
+class PlayerPlanTests(WeekBase):
+    def test_player_plan_this_week_and_compliance(self):
+        from datetime import date
+        from unittest import mock
+        self.post(player_ids=[str(self.p1.id)], dates=["2026-11-24", "2026-11-25"], protocol_id=str(self.proto.id))
+        tid = self.week()["tasks"][0]["id"]
+        self.c.post(f"/api/kine/tasks/{tid}/record", data=json.dumps({"action": "complete"}),
+                    content_type="application/json")
+        with mock.patch("django.utils.timezone.localdate", return_value=date(2026, 11, 26)):
+            r = self.c.get(f"/api/kine/player/{self.p1.id}?weeks=2").json()
+        self.assertEqual(len(r["this_week"]["tasks"]), 2)
+        gym = r["weeks"][0]["areas"][0]
+        self.assertEqual((r["weeks"][0]["start"], gym["total"], gym["done"], gym["planned"], gym["compliance"]),
+                         ("2026-11-23", 2, 1, 1, 1.0))
+
+
+class ComplianceTests(WeekBase):
+    def test_compliance_by_area_player_reasons_and_pending(self):
+        from datetime import date
+        from unittest import mock
+        self.post(player_ids=[str(self.p1.id), str(self.p2.id)], dates=["2026-11-24"], protocol_id=str(self.proto.id))
+        self.post(player_ids=[str(self.p1.id)], dates=["2026-11-25"], protocol_id=str(self.proto.id))
+        tasks = sorted(self.week()["tasks"], key=lambda t: (t["date"], t["player_id"] != str(self.p1.id)))
+        rec = lambda tid, **b: self.c.post(f"/api/kine/tasks/{tid}/record", data=json.dumps(b),
+                                          content_type="application/json")
+        rec(tasks[0]["id"], action="complete")                              # p1 24 → 100 %
+        rec(tasks[1]["id"], action="not_done", reason="No se presentó")     # p2 24 → 0 %
+        # p1 25 → sin registro (vencida)
+        with mock.patch("django.utils.timezone.localdate", return_value=date(2026, 11, 26)):
+            r = self.c.get(f"/api/kine/compliance?category_id={self.cat.id}&desde=2026-11-23&hasta=2026-11-29").json()
+        t = r["total"]
+        self.assertEqual((t["total"], t["due"], t["recorded"], t["pending"]), (3, 3, 2, 1))
+        self.assertEqual((t["compliance"], t["record_rate"]), (0.5, 0.667))
+        self.assertEqual(r["areas"][0]["area"]["name"], "Gimnasio")
+        self.assertEqual(r["reasons"], [{"reason": "No se presentó", "count": 1}])
+        self.assertEqual(r["players"][0]["name"], "Beto Dos")  # peor cumplimiento primero
+        self.assertEqual(r["players"][0]["tasks"][0]["reason"], "No se presentó")  # el detalle viaja
+        self.assertEqual({a["name"] for a in r["activities"]}, {"Nórdico", "Copenhague"})
+        self.assertEqual(r["responsables"][0]["total"], 3)

@@ -1,0 +1,11 @@
+.colors { display: flex; flex-wrap: wrap; gap: 8px; border: 0; padding: 0; margin: 0; }
+.colors legend { font-size: 0.8rem; color: #374151; margin-bottom: 6px; padding: 0; }
+.swatch { width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.swatch input { appearance: none; width: 30px; height: 30px; margin: 0; border-radius: 50%; cursor: pointer; }
+.swatch input:checked { box-shadow: 0 0 0 3px #fff inset, 0 0 0 2px #111827; }
+.swatch input:focus-visible { outline: 2px solid #111827; outline-offset: 2px; }
+.people { border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 12px; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.people legend { font-size: 0.8rem; color: #374151; padding: 0 4px; }
+.peopleList { max-height: 260px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 2px 12px; }
+.person { display: flex; align-items: center; gap: 8px; padding: 6px 2px; font-size: 0.9rem; cursor: pointer; }
+.person input { width: 18px; height: 18px; }

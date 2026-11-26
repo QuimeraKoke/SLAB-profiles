@@ -17,6 +17,8 @@ export interface KineMeta {
   areas: KineArea[];
   kinds: { value: ActivityKind; label: string }[];
   load_units: string[];
+  /** Motivos de "no realizada". */
+  reasons: string[];
   can_coordinate: boolean;
   editable_area_ids: string[];
 }
@@ -104,3 +106,238 @@ export function prescriptionLabel(p: {
   const load = p.load != null ? `${p.load} ${p.load_unit}`.trim() : p.load_unit;
   return [sr, load].filter(Boolean).join(" · ") || "Series";
 }
+
+// ── áreas ────────────────────────────────────────────────────────────────────
+
+export interface AreaIn {
+  name: string;
+  color: string;
+  department_id: string | null;
+  responsable_ids: number[];
+  is_active: boolean;
+}
+
+export const fetchStaff = () => api<{ staff: { id: number; name: string }[] }>("/kine/staff");
+export const fetchDepartments = () => api<{ departments: { id: string; name: string }[] }>("/kine/departments");
+export const saveArea = (body: AreaIn, id?: string) =>
+  api<KineArea>(id ? `/kine/areas/${id}` : "/kine/areas", { method: id ? "PATCH" : "POST", body: JSON.stringify(body) });
+
+// ── protocolos ───────────────────────────────────────────────────────────────
+
+export interface PrescriptionFields {
+  sets: number | null;
+  reps: string;
+  duration_min: number | null;
+  load: number | null;
+  load_unit: string;
+  rest_sec: number | null;
+  instructions: string;
+}
+
+export interface ProtocolItem extends PrescriptionFields {
+  id?: string;
+  activity_id: string;
+  activity_name: string;
+  kind: ActivityKind;
+  activity_active?: boolean;
+}
+
+export interface KineProtocol {
+  id: string;
+  name: string;
+  objective: string;
+  when: string;
+  audience: string;
+  progression: string;
+  is_active: boolean;
+  area: { id: string; name: string; color: string };
+  items: ProtocolItem[];
+}
+
+export interface ProtocolIn {
+  name: string;
+  area_id: string;
+  objective: string;
+  when: string;
+  audience: string;
+  progression: string;
+  is_active: boolean;
+  items: (PrescriptionFields & { activity_id: string })[];
+}
+
+export const fetchProtocols = (params: { area?: string; includeInactive?: boolean } = {}) => {
+  const sp = new URLSearchParams();
+  if (params.area) sp.set("area", params.area);
+  if (params.includeInactive) sp.set("include_inactive", "true");
+  return api<{ protocols: KineProtocol[] }>(`/kine/protocols?${sp}`);
+};
+
+export const saveProtocol = (body: ProtocolIn, id?: string) =>
+  api<KineProtocol>(id ? `/kine/protocols/${id}` : "/kine/protocols", {
+    method: id ? "PATCH" : "POST", body: JSON.stringify(body),
+  });
+
+/** Prescripción por defecto de una actividad del maestro. */
+export function defaultsFrom(a: KineActivity): PrescriptionFields {
+  return {
+    sets: a.sets, reps: a.reps, duration_min: a.duration_min, load: a.load, load_unit: a.load_unit,
+    rest_sec: a.rest_sec, instructions: "",
+  };
+}
+
+// ── semana y tareas ─────────────────────────────────────────────────────────
+
+export type TaskStatus = "planned" | "done" | "partial" | "not_done";
+
+export interface TaskItem extends ProtocolItem {
+  done_reps: number[] | null;
+  done: boolean | null;
+  done_load: number | null;
+  done_duration_min: number | null;
+  done_comment: string;
+}
+
+export interface KineTask {
+  id: string;
+  date: string;
+  player_id: string;
+  area: { id: string; name: string; color: string };
+  objective: string;
+  status: TaskStatus;
+  reason: string;
+  comment: string;
+  protocol: { id: string; name: string } | null;
+  responsable: { id: number; name: string } | null;
+  items: TaskItem[];
+  /** 0–1; null = sin registro (no es 0 %). */
+  progress: number | null;
+}
+
+export interface WeekDay { date: string; md: string; match: string | null; is_today: boolean }
+export interface WeekPlayer { id: string; name: string; position: string; status: string; call_up: boolean }
+
+export interface KineWeekData {
+  category: { id: string; name: string };
+  start: string;
+  days: WeekDay[];
+  players: WeekPlayer[];
+  tasks: KineTask[];
+  editable_area_ids: string[];
+  flags: Record<string, PlayerFlag>;
+}
+
+type ItemBody = PrescriptionFields & { activity_id: string };
+
+export const fetchWeek = (categoryId: string, start: string) =>
+  api<KineWeekData>(`/kine/week?category_id=${categoryId}${start ? `&start=${start}` : ""}`);
+
+export const createTasks = (body: {
+  category_id: string; player_ids: string[]; dates: string[]; area_id: string; objective: string;
+  protocol_id?: string | null; items: ItemBody[];
+}) => api<{ created: number }>("/kine/tasks", { method: "POST", body: JSON.stringify(body) });
+
+export const updateTask = (id: string, body: { objective: string; items: ItemBody[] }) =>
+  api<KineTask>(`/kine/tasks/${id}`, { method: "PATCH", body: JSON.stringify(body) });
+
+export const deleteTask = (id: string) => api<{ deleted: boolean }>(`/kine/tasks/${id}`, { method: "DELETE" });
+
+export const copyWeek = (categoryId: string, fromStart: string, toStart: string) =>
+  api<{ created: number; skipped: number }>("/kine/week/copy", {
+    method: "POST", body: JSON.stringify({ category_id: categoryId, from_start: fromStart, to_start: toStart }),
+  });
+
+export function toItemBody(it: ProtocolItem): ItemBody {
+  const { activity_id, sets, reps, duration_min, load, load_unit, rest_sec, instructions } = it;
+  return { activity_id, sets, reps, duration_min, load, load_unit, rest_sec, instructions };
+}
+
+// ── ejecución ───────────────────────────────────────────────────────────────
+
+export interface ItemRecord {
+  id: string;
+  done_reps: number[] | null;
+  done: boolean | null;
+  done_load: number | null;
+  done_duration_min: number | null;
+  done_comment: string;
+}
+
+export const recordTask = (id: string, body: {
+  action: "record" | "complete" | "not_done" | "reset"; items?: ItemRecord[]; reason?: string; comment?: string;
+}) => api<KineTask>(`/kine/tasks/${id}/record`, { method: "POST", body: JSON.stringify(body) });
+
+export const fetchDay = (categoryId: string, date: string) =>
+  api<{ date: string; reasons: string[]; flags: Record<string, PlayerFlag>; tasks: (KineTask & { player_name: string })[] }>(
+    `/kine/day?category_id=${categoryId}${date ? `&date=${date}` : ""}`);
+
+/** Reps objetivo por serie ("8-10" → 8; "30″" → null = isométrico/tiempo). */
+export function repsTarget(reps: string): number | null {
+  if (/[″'"]/.test(reps)) return null;
+  const m = reps.match(/^\s*(\d+)/);
+  return m ? Number(m[1]) : null;
+}
+
+/** Alertas activas y estado médico de un jugador (backend `player_flags`). */
+export interface PlayerFlag {
+  alerts: number;
+  severity: "critical" | "warning" | "info" | null;
+  messages: string[];
+  status?: string;
+  status_label?: string;
+  /** Lesiones abiertas (exams/injury_metrics). */
+  injuries?: {
+    title: string; stage: string; since: string | null; days: number | null;
+    expected_return: string | null; severity: string | null;
+  }[];
+}
+
+export interface DailyKinePlan {
+  today: { date: string; tasks: (KineTask & { player_name: string })[] };
+  yesterday: { date: string; tasks: (KineTask & { player_name: string })[] };
+  players: { id: string; name: string }[];
+  flags: Record<string, PlayerFlag>;
+  editable_area_ids: string[];
+}
+
+export const fetchDailyKine = (categoryId: string, date: string) =>
+  api<DailyKinePlan>(`/kine/daily?category_id=${categoryId}${date ? `&date=${date}` : ""}`);
+
+export interface PlayerKinePlan {
+  player: { id: string; name: string; category_id: string };
+  this_week: { start: string; tasks: KineTask[] };
+  weeks: {
+    start: string;
+    total: number;
+    areas: { area: { id: string; name: string; color: string }; total: number; planned: number; done: number;
+      partial: number; not_done: number; compliance: number | null }[];
+  }[];
+}
+
+export const fetchPlayerKine = (playerId: string, weeks = 4) =>
+  api<PlayerKinePlan>(`/kine/player/${playerId}?weeks=${weeks}`);
+
+export interface ComplianceBucket {
+  total: number; due: number; recorded: number; pending: number;
+  done: number; partial: number; not_done: number;
+  compliance: number | null; record_rate: number | null;
+}
+
+export interface KineCompliance {
+  desde: string;
+  hasta: string;
+  total: ComplianceBucket;
+  areas: ({ area: { id: string; name: string; color: string } } & ComplianceBucket)[];
+  responsables: ({ name: string } & ComplianceBucket)[];
+  players: ({ player_id: string; name: string; tasks: KineTask[] } & ComplianceBucket)[];
+  weeks: ({ start: string } & ComplianceBucket)[];
+  reasons: { reason: string; count: number }[];
+  activities: { name: string; count: number }[];
+}
+
+export const fetchCompliance = (categoryId: string, p: { desde?: string; hasta?: string; area?: string }) => {
+  const sp = new URLSearchParams({ category_id: categoryId });
+  if (p.desde) sp.set("desde", p.desde);
+  if (p.hasta) sp.set("hasta", p.hasta);
+  if (p.area) sp.set("area", p.area);
+  return api<KineCompliance>(`/kine/compliance?${sp}`);
+};

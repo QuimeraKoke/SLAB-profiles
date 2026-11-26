@@ -24,6 +24,7 @@ import { Gauge,
   TrendingUp,
   X,
   Package,
+  Dumbbell,
 } from "lucide-react";
 
 import { api } from "@/lib/api";
@@ -104,6 +105,8 @@ const STATIC_NAV: NavGroup[] = [
 // Planificación: what the staff plans ahead (the microcycle: % of the match
 // reference per day and metric) and checks against the GPS. Its own section,
 // not Operativa — it is planned weekly, not run daily. PLAN_CONTROL_CARGA.md.
+const KINE_DEPTS = new Set(["kinesiologico", "masoterapia", "podologia"]);
+
 const PLANNING_NAV: NavGroup[] = [
   { label: "Control de carga", icon: Gauge, href: "/control-carga",
     permission: "load_control.view_microcycle" },
@@ -261,7 +264,7 @@ export default function Sidebar({ open = false, onClose }: SidebarProps = {}) {
       // Planificación kinésica: el catálogo de ejercicios lo mantiene la
       // coordinación kinésica.
       ...(hasPermission(user, "kine_plan.coordinate")
-        ? [{ label: "Maestro de ejercicios", href: "/configuraciones/ejercicios" }]
+        ? [{ label: "Configuración kinésica", href: "/configuraciones/ejercicios" }]
         : []),
       // Clubs, their categories and departments — platform owners only.
       ...(user?.is_superuser ? [{ label: "SLAB Admin", href: "/plataforma" }] : []),
@@ -323,7 +326,17 @@ export default function Sidebar({ open = false, onClose }: SidebarProps = {}) {
     },
     {
       label: "Planificación",
-      items: PLANNING_NAV.filter((i) => !i.permission || hasPermission(user, i.permission)),
+      items: [
+        ...PLANNING_NAV.filter((i) => !i.permission || hasPermission(user, i.permission)),
+        // Planificación kinésica: la coordinación, y quien trabaja en un área
+        // kinésica (sus departamentos). La puerta real son los permisos del
+        // backend (kine_plan/api.py); el link sólo evita mostrarlo a quien no.
+        ...(hasPermission(user, "kine_plan.coordinate") || user?.is_superuser
+          || membership?.all_departments
+          || membership?.departments?.some((d) => KINE_DEPTS.has(d.slug ?? ""))
+          ? [{ label: "Planificación kinésica", icon: Dumbbell, href: "/planificacion-kine" }]
+          : []),
+      ],
     },
     {
       label: "Análisis",

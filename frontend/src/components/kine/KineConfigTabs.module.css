@@ -1,0 +1,7 @@
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid #e5e7eb; overflow-x: auto; }
+.tab, .on {
+  min-height: 40px; padding: 10px 14px; border-bottom: 2px solid transparent; color: #4b5563;
+  font-size: 0.92rem; font-weight: 600; text-decoration: none; white-space: nowrap;
+}
+.tab:hover { color: #111827; }
+.on { color: #111827; border-bottom-color: #111827; }

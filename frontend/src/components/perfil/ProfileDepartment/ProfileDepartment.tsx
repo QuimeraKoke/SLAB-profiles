@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 
 import ReportDownloadDialog from "@/components/reports/ReportDownloadDialog/ReportDownloadDialog";
 import { api, ApiError } from "@/lib/api";
+import PlayerKinePanel from "@/components/kine/PlayerKinePanel";
 import { usePermission } from "@/lib/permissions";
 import type {
   DepartmentLayoutResponse,
@@ -34,6 +35,9 @@ interface ProfileDepartmentProps {
 /** Gráficos del perfil donde un rango de fechas no aplica (acumulados u
  *  objetivos): no llevan filtro propio. */
 const PLAYER_NO_PERIOD: ReadonlySet<string> = new Set(["body_map_heatmap", "goals_list", "player_alerts"]);
+
+/** Departamentos donde el perfil muestra la planificación kinésica del jugador. */
+const KINE_DEPTS: ReadonlySet<string> = new Set(["kinesiologico", "masoterapia", "podologia"]);
 
 export default function ProfileDepartment({
   playerId,
@@ -136,6 +140,7 @@ export default function ProfileDepartment({
     if (layout) {
       return (
         <>
+          {KINE_DEPTS.has(department.slug) && <PlayerKinePanel playerId={playerId} />}
           <DashboardEntryPanel
             templates={templates}
             playerId={playerId}
@@ -174,6 +179,8 @@ export default function ProfileDepartment({
 
     // Fallback to the legacy auto-rendered grid.
     return (
+      <>
+      {KINE_DEPTS.has(department.slug) && <PlayerKinePanel playerId={playerId} />}
       <div className={styles.grid}>
         {templates.map((t) => {
           const templateResults = (results ?? []).filter((r) => r.template_id === t.id);
@@ -201,6 +208,7 @@ export default function ProfileDepartment({
           );
         })}
       </div>
+      </>
     );
   };
 
