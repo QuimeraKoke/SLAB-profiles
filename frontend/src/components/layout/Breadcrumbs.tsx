@@ -29,6 +29,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   registro: "Registro",
   privacidad: "Privacidad e IA",
   inventario: "Inventario",
+  ejercicios: "Maestro de ejercicios",
   registrar: "Registrar examen",
   editar: "Editar",
   nuevo: "Nuevo",

@@ -7476,3 +7476,7 @@ api.add_router("/board", board_router)
 from api.inventory import router as inventory_router  # noqa: E402
 
 api.add_router("/inventario", inventory_router)
+
+from kine_plan.api import router as kine_router  # noqa: E402
+
+api.add_router("/kine", kine_router)

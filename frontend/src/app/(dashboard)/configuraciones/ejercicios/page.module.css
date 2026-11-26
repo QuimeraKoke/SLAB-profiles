@@ -1,0 +1,62 @@
+.page { display: flex; flex-direction: column; gap: 14px; max-width: 1150px; margin: 0 auto; padding: 24px 16px 48px; color: #111827; }
+.header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.h1 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1.4rem; }
+.sub { margin: 4px 0 0; color: #6b7280; font-size: 0.9rem; max-width: 640px; }
+.headerActions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.primaryBtn, .secondaryBtn {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 8px 14px;
+  border-radius: 8px; font: inherit; font-size: 0.88rem; font-weight: 600; cursor: pointer;
+}
+.primaryBtn { border: 0; background: #4f46e5; color: #fff; }
+.primaryBtn:disabled { background: #c7c9f5; cursor: default; }
+.secondaryBtn { border: 1px solid #d1d5db; background: #fff; color: #111827; }
+
+.filters { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.filters select, .search {
+  min-height: 38px; padding: 6px 10px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff;
+  font: inherit; font-size: 0.9rem;
+}
+.search { flex: 1 1 240px; min-width: 0; }
+.check { display: inline-flex; align-items: center; gap: 6px; font-size: 0.86rem; color: #374151; }
+
+.error { padding: 10px 14px; border-radius: 8px; background: #fef3f2; color: #b42318; font-size: 0.9rem; }
+.muted { color: #9ca3af; font-size: 0.88rem; }
+.empty { padding: 28px; border: 1px dashed #d1d5db; border-radius: 10px; text-align: center; color: #6b7280; }
+
+.tableWrap { overflow-x: auto; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; }
+.table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.table th { text-align: left; font-size: 0.74rem; text-transform: uppercase; letter-spacing: .03em; color: #6b7280;
+  padding: 10px 12px; border-bottom: 1px solid #e5e7eb; white-space: nowrap; }
+.table td { padding: 10px 12px; border-bottom: 1px solid #f3f4f6; vertical-align: top; }
+.inactiveRow td { color: #9ca3af; }
+.linkBtn { padding: 0; border: 0; background: none; color: #3538cd; font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
+.linkBtn:hover { text-decoration: underline; }
+.badge { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: #f3f4f6; color: #6b7280; font-size: 0.72rem; }
+.tags { font-size: 0.78rem; color: #6b7280; margin-top: 2px; }
+.areaChip { display: inline-flex; align-items: center; gap: 5px; margin: 0 8px 2px 0; font-size: 0.84rem; white-space: nowrap; }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+
+.form { display: flex; flex-direction: column; gap: 12px; }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; color: #374151; min-width: 0; }
+.field input, .field select, .field textarea {
+  padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px; font: inherit; font-size: 16px; min-width: 0;
+}
+.field input[aria-invalid="true"] { border-color: #f04438; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 14px; }
+.grid4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px 14px; }
+.areas { display: flex; flex-wrap: wrap; gap: 8px; border: 0; padding: 0; margin: 0; }
+.areas legend { font-size: 0.8rem; color: #374151; margin-bottom: 6px; padding: 0; }
+.areas[aria-invalid="true"] legend { color: #b42318; }
+.areaOpt, .areaOn {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+  border: 1px solid #d1d5db; font-size: 0.86rem; background: #fff;
+}
+.areaOn { border-color: #6366f1; background: #eef2ff; font-weight: 600; }
+.areaOpt input, .areaOn input { margin: 0; }
+.actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; }
+
+.previewList { max-height: 320px; overflow-y: auto; border: 1px solid #e5e7eb; border-radius: 8px; padding: 6px 10px; font-size: 0.86rem; }
+.previewRow, .previewErr { padding: 4px 0; border-bottom: 1px solid #f3f4f6; }
+.previewErr { background: #fef3f2; }
+.errText { color: #b42318; }

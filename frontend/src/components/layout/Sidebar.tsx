@@ -258,6 +258,11 @@ export default function Sidebar({ open = false, onClose }: SidebarProps = {}) {
       ...(hasPermission(user, "auth.view_user")
         ? [{ label: "Privacidad e IA", href: "/configuraciones/privacidad" }]
         : []),
+      // Planificación kinésica: el catálogo de ejercicios lo mantiene la
+      // coordinación kinésica.
+      ...(hasPermission(user, "kine_plan.coordinate")
+        ? [{ label: "Maestro de ejercicios", href: "/configuraciones/ejercicios" }]
+        : []),
       // Clubs, their categories and departments — platform owners only.
       ...(user?.is_superuser ? [{ label: "SLAB Admin", href: "/plataforma" }] : []),
     ],

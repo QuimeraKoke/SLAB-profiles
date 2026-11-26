@@ -78,6 +78,7 @@ INSTALLED_APPS = [
     "events",
     "goals",
     "load_control",
+    "kine_plan",
     "audit",
     "attachments",
     "api",
