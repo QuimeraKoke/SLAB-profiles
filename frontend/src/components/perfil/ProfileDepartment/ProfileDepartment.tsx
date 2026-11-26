@@ -31,6 +31,10 @@ interface ProfileDepartmentProps {
   department: Department;
 }
 
+/** Gráficos del perfil donde un rango de fechas no aplica (acumulados u
+ *  objetivos): no llevan filtro propio. */
+const PLAYER_NO_PERIOD: ReadonlySet<string> = new Set(["body_map_heatmap", "goals_list", "player_alerts"]);
+
 export default function ProfileDepartment({
   playerId,
   playerName,
@@ -141,6 +145,25 @@ export default function ProfileDepartment({
           <DepartmentDashboard
             sections={layout.sections}
             playerId={playerId}
+            period={{
+              // Sin filtro propio cada gráfico trae toda su historia y se
+              // navega con sus flechas; el filtro acota esa historia.
+              baseLabel: "Todo el historial",
+              resetKey: `${department.slug}|${mdParam ?? ""}|${reloadKey}`,
+              skipChartTypes: PLAYER_NO_PERIOD,
+              fetchOne: async (widgetId, dateFrom, dateTo) => {
+                const sp = new URLSearchParams({
+                  department: department.slug, widget: widgetId, date_from: dateFrom, date_to: dateTo,
+                });
+                if (mdParam) sp.set("md", mdParam);
+                const data = await api<DepartmentLayoutResponse>(`/players/${playerId}/views?${sp}`);
+                for (const sec of data.layout?.sections ?? []) {
+                  const w = sec.widgets.find((x) => x.id === widgetId);
+                  if (w) return w;
+                }
+                return null;
+              },
+            }}
             editMode={editMode}
             onChanged={() => setReloadKey((k) => k + 1)}
             onEditWidget={(id) => setEditWidgetId(id)}

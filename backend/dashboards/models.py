@@ -317,6 +317,15 @@ class ChartType(models.TextChoices):
         "Team — gauge (latest value vs. squad range and bands)",
     )
 
+    # Una caja por jugador con SUS valores del período (mediana, cuartiles,
+    # bigotes, atípicos) y su último valor destacado encima: ¿está hoy fuera
+    # de lo habitual PARA ÉL? Pedido de U. de Chile para la CK (2026-11),
+    # sirve para cualquier métrica numérica.
+    TEAM_BOXPLOT = (
+        "team_boxplot",
+        "Team — boxplot per player (period history + latest value)",
+    )
+
 
 class Aggregation(models.TextChoices):
     LATEST = "latest", "Latest result only"
@@ -807,6 +816,7 @@ class TeamReportWidget(models.Model):
             (ChartType.TEAM_DUAL_AXIS_BAR_LINE.value, ChartType.TEAM_DUAL_AXIS_BAR_LINE.label),
             (ChartType.TEAM_KPI_CARD.value, ChartType.TEAM_KPI_CARD.label),
             (ChartType.TEAM_SESSION_LOG.value, ChartType.TEAM_SESSION_LOG.label),
+            (ChartType.TEAM_BOXPLOT.value, ChartType.TEAM_BOXPLOT.label),
         ],
     )
     title = models.CharField(max_length=160)

@@ -3,7 +3,8 @@
 import React, { useState } from "react";
 import { ArrowLeft, ArrowRight, Pencil, Trash2 } from "lucide-react";
 
-import type { TeamReportSection as TeamReportSectionType } from "@/lib/types";
+import type { TeamReportSection as TeamReportSectionType, TeamReportWidget } from "@/lib/types";
+import WidgetPeriod, { type WidgetPeriodConfig } from "@/components/dashboards/WidgetPeriod";
 import { useConfirm } from "@/components/ui/ConfirmDialog/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast/Toast";
 import { ApiError } from "@/lib/api";
@@ -19,9 +20,11 @@ interface Props {
   onChanged?: () => void;
   /** Open the edit modal for a widget (§5) — owned by the page. */
   onEditWidget?: (widgetId: string) => void;
+  /** Filtro de fechas propio de cada gráfico (ver WidgetPeriod). */
+  period?: WidgetPeriodConfig<TeamReportWidget>;
 }
 
-export default function TeamReportSection({ section, editMode = false, onChanged, onEditWidget }: Props) {
+export default function TeamReportSection({ section, editMode = false, onChanged, onEditWidget, period }: Props) {
   const [collapsed, setCollapsed] = useState(section.default_collapsed);
   const [busy, setBusy] = useState(false);
   const { confirm } = useConfirm();
@@ -161,7 +164,9 @@ export default function TeamReportSection({ section, editMode = false, onChanged
                   </button>
                 </div>
               )}
-              {renderTeamWidget(widget)}
+              <WidgetPeriod widget={widget} config={period}>
+                {(w) => renderTeamWidget(w)}
+              </WidgetPeriod>
             </div>
           ))}
         </div>

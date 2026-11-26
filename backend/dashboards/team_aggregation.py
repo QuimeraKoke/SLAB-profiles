@@ -198,6 +198,9 @@ def _dispatch_team_widget(
         return _resolve_team_trend_line(widget, category, **common)
     if chart_type == ChartType.TEAM_DISTRIBUTION.value:
         return _resolve_team_distribution(widget, category, **common)
+    if chart_type == ChartType.TEAM_BOXPLOT.value:
+        from .team_boxplot import resolve_team_boxplot
+        return resolve_team_boxplot(widget, category, **common)
     if chart_type == ChartType.TEAM_ACTIVE_RECORDS.value:
         return _resolve_team_active_records(widget, category, **common)
     if chart_type == ChartType.TEAM_ACTIVITY_COVERAGE.value:

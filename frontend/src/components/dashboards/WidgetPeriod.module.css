@@ -1,0 +1,26 @@
+.wrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+
+/* Discreto: una línea a la derecha, arriba del gráfico. Resalta sólo cuando
+   el gráfico tiene un período propio distinto del de base. */
+.bar { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; min-height: 26px; }
+.icon { color: #98a2b3; }
+.select {
+  max-width: 100%; padding: 2px 6px; border: 1px solid transparent; border-radius: 6px;
+  background: transparent; color: #667085; font: inherit; font-size: 12px; cursor: pointer;
+}
+.select:hover, .select:focus-visible { border-color: #d0d5dd; background: #fff; }
+.selectOn { border-color: #a5b4fc; background: #eef2ff; color: #3538cd; font-weight: 600; }
+.custom { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 12px; color: #667085; }
+.custom input { padding: 2px 6px; border: 1px solid #d0d5dd; border-radius: 6px; font: inherit; font-size: 12px; }
+.apply {
+  padding: 3px 10px; border: 0; border-radius: 6px; background: #4f46e5; color: #fff;
+  font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.apply:disabled { background: #c7c9f5; cursor: default; }
+.loading { font-size: 12px; color: #98a2b3; }
+.error { margin: 0; font-size: 12px; color: #b42318; text-align: right; }
+.dim { opacity: .55; transition: opacity .15s; }
+.srOnly {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}

@@ -1741,7 +1741,34 @@ export interface TeamActivityCoveragePayload {
   error?: string;
 }
 
+export interface TeamBoxplotPlayer {
+  player_id: string;
+  name: string;
+  n: number;
+  min: number;
+  max: number;
+  q1: number;
+  median: number;
+  q3: number;
+  whisker_low: number;
+  whisker_high: number;
+  outliers: number[];
+  last: { value: number; recorded_at: string };
+}
+
+export interface TeamBoxplotPayload {
+  chart_type: "team_boxplot";
+  title: string;
+  field?: { key: string; label: string; unit: string };
+  players: TeamBoxplotPlayer[];
+  roster_size: number;
+  without_data: number;
+  empty: boolean;
+  error?: string;
+}
+
 export type TeamWidgetData =
+  | TeamBoxplotPayload
   | TeamHorizontalComparisonPayload
   | TeamRosterMatrixPayload
   | TeamStatusCountsPayload

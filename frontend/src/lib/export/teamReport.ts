@@ -20,6 +20,7 @@
  */
 
 import type {
+  TeamBoxplotPayload,
   TeamActiveRecordsPayload,
   TeamActivityCoveragePayload,
   TeamDistributionPayload,
@@ -138,6 +139,8 @@ function serializeWidget(data: TeamWidgetData, title: string): AOA | null {
       return serializeTrendLine(data as TeamTrendLinePayload, title);
     case "team_distribution":
       return serializeDistribution(data as TeamDistributionPayload, title);
+    case "team_boxplot":
+      return serializeBoxplot(data as TeamBoxplotPayload, title);
     case "team_active_records":
       return serializeActiveRecords(data as TeamActiveRecordsPayload, title);
     case "team_activity_coverage":
@@ -251,6 +254,25 @@ function serializeGoalProgress(
       out.push(cell.current_value, statusLabels[cell.status] ?? cell.status);
     }
     rows.push(out);
+  }
+  return rows;
+}
+
+function serializeBoxplot(data: TeamBoxplotPayload, title: string): AOA {
+  const u = data.field?.unit ? ` (${data.field.unit})` : "";
+  const rows: AOA = [
+    [title],
+    [`${data.field?.label ?? ""}${u} · caja = valores del período; última = última toma`],
+    [],
+    ["Jugador", "Última", "Fecha última", "Mediana", "Q1", "Q3", "Bigote inf.", "Bigote sup.", "Mín", "Máx", "Tomas", "Atípicos"],
+  ];
+  if (data.empty || data.players.length === 0) {
+    rows.push(["Sin datos"]);
+    return rows;
+  }
+  for (const p of data.players) {
+    rows.push([p.name, p.last.value, p.last.recorded_at.slice(0, 10), p.median, p.q1, p.q3,
+      p.whisker_low, p.whisker_high, p.min, p.max, p.n, p.outliers.length]);
   }
   return rows;
 }

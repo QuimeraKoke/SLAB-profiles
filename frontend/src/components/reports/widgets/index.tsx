@@ -11,6 +11,7 @@ import TeamActivityCoverage from "./TeamActivityCoverage";
 import TeamActivityLog from "./TeamActivityLog";
 import TeamAlerts from "./TeamAlerts";
 import TeamDailyGroupedBars from "./TeamDailyGroupedBars";
+import TeamBoxplot from "./TeamBoxplot";
 import TeamDistribution from "./TeamDistribution";
 import TeamGauge from "./TeamGauge";
 import TeamGoalProgress from "./TeamGoalProgress";
@@ -41,6 +42,7 @@ const teamWidgetRegistry: Record<
   team_status_counts: TeamStatusCounts,
   team_trend_line: TeamTrendLine,
   team_distribution: TeamDistribution,
+  team_boxplot: TeamBoxplot,
   team_active_records: TeamActiveRecords,
   team_activity_coverage: TeamActivityCoverage,
   team_leaderboard: TeamLeaderboard,

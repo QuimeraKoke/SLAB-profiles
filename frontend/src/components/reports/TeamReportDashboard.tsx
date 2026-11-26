@@ -2,7 +2,8 @@
 
 import React from "react";
 
-import type { TeamReportSection as TeamReportSectionType } from "@/lib/types";
+import type { TeamReportSection as TeamReportSectionType, TeamReportWidget } from "@/lib/types";
+import type { WidgetPeriodConfig } from "@/components/dashboards/WidgetPeriod";
 import TeamReportSection from "./TeamReportSection";
 import styles from "./TeamReportDashboard.module.css";
 
@@ -14,9 +15,11 @@ interface Props {
   onChanged?: () => void;
   /** Open the edit modal for a widget (§5). */
   onEditWidget?: (widgetId: string) => void;
+  /** Filtro de fechas propio de cada gráfico. */
+  period?: WidgetPeriodConfig<TeamReportWidget>;
 }
 
-export default function TeamReportDashboard({ sections, editMode = false, onChanged, onEditWidget }: Props) {
+export default function TeamReportDashboard({ sections, editMode = false, onChanged, onEditWidget, period }: Props) {
   if (sections.length === 0) {
     return (
       <div className={styles.empty}>
@@ -35,6 +38,7 @@ export default function TeamReportDashboard({ sections, editMode = false, onChan
           editMode={editMode}
           onChanged={onChanged}
           onEditWidget={onEditWidget}
+          period={editMode ? undefined : period}
         />
       ))}
     </div>

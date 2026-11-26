@@ -37,6 +37,12 @@ import styles from "./page.module.css";
  * one layout looks exactly as before; with several, the sidebar lists them
  * and this view shows the one in the URL.
  */
+/** Gráficos de equipo que muestran el ESTADO ACTUAL (no un período): no
+ *  llevan filtro de fechas propio. */
+const TEAM_CURRENT_STATE: ReadonlySet<string> = new Set([
+  "team_status_counts", "team_active_records", "team_alerts", "team_goal_progress",
+]);
+
 export default function ReportView({ deptSlug, layoutSlug }: { deptSlug: string; layoutSlug?: string }) {
   const { membership } = useAuth();
   const router = useRouter();
@@ -67,6 +73,7 @@ export default function ReportView({ deptSlug, layoutSlug }: { deptSlug: string;
     }
     setFilters(next);
   };
+  const [reportQuery, setReportQuery] = useState("");
   const [layout, setLayout] = useState<TeamReportResponse["layout"] | null>(null);
   const [layoutFetched, setLayoutFetched] = useState(false);
   const [layouts, setLayouts] = useState<TeamLayoutRef[]>([]);
@@ -195,6 +202,10 @@ export default function ReportView({ deptSlug, layoutSlug }: { deptSlug: string;
     api<TeamReportResponse>(`/reports/${department.slug}?${params}`)
       .then((data) => {
         if (cancelled) return;
+        // Los filtros con que se pidió el reporte: base para el período propio
+        // de cada gráfico (y su resetKey: si cambian, cada gráfico vuelve al
+        // período del reporte).
+        setReportQuery(params.toString());
         setLayout(data.layout);
         setLayouts(data.layouts ?? []);
         setLayoutFetched(true);
@@ -407,6 +418,23 @@ export default function ReportView({ deptSlug, layoutSlug }: { deptSlug: string;
       {layout ? (
         <TeamReportDashboard
           sections={layout.sections}
+          period={{
+            baseLabel: "Período del reporte",
+            resetKey: reportQuery,
+            skipChartTypes: TEAM_CURRENT_STATE,
+            fetchOne: async (widgetId, dateFrom, dateTo) => {
+              const sp = new URLSearchParams(reportQuery);
+              sp.set("widget", widgetId);
+              sp.set("date_from", dateFrom);
+              sp.set("date_to", dateTo);
+              const data = await api<TeamReportResponse>(`/reports/${department.slug}?${sp}`);
+              for (const sec of data.layout?.sections ?? []) {
+                const w = sec.widgets.find((x) => x.id === widgetId);
+                if (w) return w;
+              }
+              return null;
+            },
+          }}
           editMode={editMode}
           onChanged={() => setReloadKey((k) => k + 1)}
           onEditWidget={(id) => { setEditWidgetId(id); setAddOpen(true); }}

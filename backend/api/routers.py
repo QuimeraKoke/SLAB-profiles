@@ -2249,6 +2249,7 @@ def get_player_view(
     date_from: str | None = None,
     date_to: str | None = None,
     md: str | None = None,
+    widget: str | None = None,
 ):
     """Return the configured DepartmentLayout for (player.category, department).
 
@@ -2262,12 +2263,17 @@ def get_player_view(
     `md` ("MD-2,MD"): the "tipo de día" chips, read only by widgets with
     `display_config.md_filter`. The layout carries `md_filter` — the chips and
     the days this player has — when any widget opts in.
+
+    `widget` (id): resolve ONLY that widget — the per-chart period filter asks
+    for one chart with its own `date_from`/`date_to` without recomputing the
+    rest. Same response shape; the other widgets are left out.
     """
     from dashboards import gps_timeline
 
     md_labels = gps_timeline.parse_md(md)
     membership = get_membership(request.user)
     parsed_from, parsed_to = _parse_date_window(date_from, date_to)
+    only_widget = (widget or "").strip() or None
 
     player = scope_players(
         Player.objects.select_related("category"),
@@ -2302,8 +2308,11 @@ def get_player_view(
     sections_payload = []
     for section in layout.sections.all():
         widgets_payload = []
-        for widget in section.widgets.all():
-            sources = list(widget.data_sources.all())
+        for w in section.widgets.all():
+            if only_widget and str(w.id) != only_widget:
+                continue
+            widget_obj = w
+            sources = list(widget_obj.data_sources.all())
             # Drop widgets the user can't access any data for.
             if sources and not any(
                 s.template_id in accessible_template_ids for s in sources
@@ -2311,15 +2320,15 @@ def get_player_view(
                 continue
             widgets_payload.append(
                 {
-                    "id": widget.id,
-                    "chart_type": widget.chart_type,
-                    "title": widget.title,
-                    "description": widget.description,
-                    "column_span": widget.column_span,
-                    "chart_height": widget.chart_height,
-                    "sort_order": widget.sort_order,
-                    "display_config": widget.display_config or {},
-                    "data": resolve_widget(widget, player.id, parsed_from, parsed_to,
+                    "id": widget_obj.id,
+                    "chart_type": widget_obj.chart_type,
+                    "title": widget_obj.title,
+                    "description": widget_obj.description,
+                    "column_span": widget_obj.column_span,
+                    "chart_height": widget_obj.chart_height,
+                    "sort_order": widget_obj.sort_order,
+                    "display_config": widget_obj.display_config or {},
+                    "data": resolve_widget(widget_obj, player.id, parsed_from, parsed_to,
                                            md_labels=md_labels or None),
                 }
             )
@@ -2632,8 +2641,13 @@ def get_team_report(
     include_secondary: bool = True,
     layout: str | None = None,
     md: str | None = None,
+    widget: str | None = None,
 ):
     """Return the active TeamReportLayout for `(department, category)`.
+
+    `widget` (id): resolve ONLY that widget (same filters, its own
+    `date_from`/`date_to`) — the per-chart period filter. Other widgets are
+    left out of the response.
 
     `layout` is the slug of one of the department's layouts for the category
     (`/reportes/<dept>/<slug>`); without it, the default — the first in menu
@@ -2704,6 +2718,7 @@ def get_team_report(
                 continue
 
     parsed_from, parsed_to = _parse_date_window(date_from, date_to)
+    widget_filter = (widget or "").strip() or None
 
     layout_slug = layout
     hermanos = list(TeamReportLayout.menu_for(dept, category))
@@ -2854,6 +2869,8 @@ def get_team_report(
         for section in layout.sections.all():
             widgets_payload = []
             for widget in section.widgets.all():
+                if widget_filter and str(widget.id) != widget_filter:
+                    continue
                 w_from, w_to = _window(widget)
                 data = resolve_team_widget(
                     widget, category,
@@ -3641,6 +3658,7 @@ def team_widget_options(request, department_slug: str, category_id: str):
         {"value": "team_leaderboard", "label": "Ranking por jugador", "multi_field": False},
         {"value": "team_horizontal_comparison", "label": "Comparación por jugador", "multi_field": True},
         {"value": "team_roster_matrix", "label": "Tabla de plantel", "multi_field": True},
+        {"value": "team_boxplot", "label": "Boxplot por jugador (historia + último valor)", "multi_field": False},
     ]
     return {"templates": templates, "chart_types": chart_types}
 

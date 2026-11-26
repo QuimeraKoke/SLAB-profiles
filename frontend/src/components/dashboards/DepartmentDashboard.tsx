@@ -2,7 +2,8 @@
 
 import React from "react";
 
-import type { DashboardSection } from "@/lib/types";
+import type { DashboardSection, DashboardWidget } from "@/lib/types";
+import type { WidgetPeriodConfig } from "./WidgetPeriod";
 import SectionGroup from "./SectionGroup";
 import styles from "./DepartmentDashboard.module.css";
 
@@ -16,9 +17,11 @@ interface DepartmentDashboardProps {
   onChanged?: () => void;
   /** §5b — opens the config editor for a widget. */
   onEditWidget?: (widgetId: string) => void;
+  /** Filtro de fechas propio de cada gráfico. */
+  period?: WidgetPeriodConfig<DashboardWidget>;
 }
 
-export default function DepartmentDashboard({ sections, playerId, editMode = false, onChanged, onEditWidget }: DepartmentDashboardProps) {
+export default function DepartmentDashboard({ sections, playerId, editMode = false, onChanged, onEditWidget, period }: DepartmentDashboardProps) {
   if (sections.length === 0) {
     return (
       <div className={styles.empty}>
@@ -37,6 +40,7 @@ export default function DepartmentDashboard({ sections, playerId, editMode = fal
           editMode={editMode}
           onChanged={onChanged}
           onEditWidget={onEditWidget}
+          period={editMode ? undefined : period}
         />
       ))}
     </div>

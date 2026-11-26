@@ -3,7 +3,8 @@
 import React, { useState } from "react";
 import { ArrowLeft, ArrowRight, Pencil, Trash2 } from "lucide-react";
 
-import type { DashboardSection } from "@/lib/types";
+import type { DashboardSection, DashboardWidget } from "@/lib/types";
+import WidgetPeriod, { type WidgetPeriodConfig } from "./WidgetPeriod";
 import { useConfirm } from "@/components/ui/ConfirmDialog/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast/Toast";
 import { ApiError } from "@/lib/api";
@@ -27,9 +28,11 @@ interface SectionGroupProps {
   onChanged?: () => void;
   /** §5b — opens the config editor for a widget (per-player parity). */
   onEditWidget?: (widgetId: string) => void;
+  /** Filtro de fechas propio de cada gráfico (ver WidgetPeriod). */
+  period?: WidgetPeriodConfig<DashboardWidget>;
 }
 
-export default function SectionGroup({ section, playerId, editMode = false, onChanged, onEditWidget }: SectionGroupProps) {
+export default function SectionGroup({ section, playerId, editMode = false, onChanged, onEditWidget, period }: SectionGroupProps) {
   const [collapsed, setCollapsed] = useState(section.default_collapsed);
   const [busy, setBusy] = useState(false);
   const { confirm } = useConfirm();
@@ -147,7 +150,9 @@ export default function SectionGroup({ section, playerId, editMode = false, onCh
                   </button>
                 </div>
               )}
-              {renderWidget(widget, playerId)}
+              <WidgetPeriod widget={widget} config={period}>
+                {(w) => renderWidget(w, playerId)}
+              </WidgetPeriod>
             </div>
           ))}
         </div>
