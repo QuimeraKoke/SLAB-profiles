@@ -141,3 +141,44 @@ def metrics(episode: Episode, today: date | None = None) -> dict:
 
 def as_json(m: dict) -> dict:
     return {k: (v.isoformat() if isinstance(v, date) else v) for k, v in m.items()}
+
+
+# ── Lesiones abiertas sin actualizar ───────────────────────────────────────
+#
+# Una lesión abierta que nadie toca hace semanas suele ser una lesión que se
+# olvidó cerrar (2026-11: 17 en formativo, cargadas sin fecha de alta, dejaban
+# a jugadores que ya jugaban como "Lesionado"). Se avisa — "¿sigue
+# lesionado?" — en el Daily, Disponibilidad, la ficha y el planificador.
+# Configurable con INJURY_STALE_DAYS (por defecto 30).
+
+def stale_days_threshold() -> int:
+    from django.conf import settings
+    return int(getattr(settings, "INJURY_STALE_DAYS", 30) or 30)
+
+
+def last_updates(episode_ids) -> dict:
+    """{episode_id: fecha de la última actualización} = el registro más
+    reciente o la última entrada de bitácora, lo que sea posterior."""
+    from django.db.models import Max
+
+    from exams.models import EpisodeNote
+
+    ids = list(episode_ids)
+    out: dict = {}
+    for eid, at in (ExamResult.objects.filter(episode_id__in=ids).values("episode_id")
+                    .annotate(m=Max("recorded_at")).values_list("episode_id", "m")):
+        out[eid] = _d(at)
+    for eid, d in (EpisodeNote.objects.filter(episode_id__in=ids).values("episode")
+                   .annotate(m=Max("entry_date")).values_list("episode", "m")):
+        if d and (eid not in out or d > out[eid]):
+            out[eid] = d
+    return out
+
+
+def staleness(last_update: date | None, today: date | None = None) -> int | None:
+    """Días sin actualizar si superan el umbral; None si está al día."""
+    if last_update is None:
+        return None
+    today = today or timezone.localdate()
+    days = (today - last_update).days
+    return days if days > stale_days_threshold() else None

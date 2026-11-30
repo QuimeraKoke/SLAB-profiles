@@ -247,3 +247,48 @@ class InjuryDatesMetricsTests(TestCase):
         self.assertIn("response-content-disposition=attachment", unquote(url))
         self.assertIn("Resonancia", unquote(url))
         self.assertNotIn("response-content-disposition", _public_signed_get_url("x/informe.pdf"))
+
+
+class StaleInjuryTests(TestCase):
+    """Lesión abierta sin actualizar > INJURY_STALE_DAYS → "¿sigue lesionado?"."""
+
+    @classmethod
+    def setUpTestData(cls):
+        club = Club.objects.create(name="FC")
+        Department.objects.create(club=club, name="Médico", slug="medico")
+        call_command("seed_lesiones", "--club", "FC", "--create-if-missing", stdout=StringIO())
+        cls.t = ExamTemplate.objects.get(slug="lesiones")
+        cls.cat = Category.objects.create(club=club, name="Serie 2009")
+        cls.p = Player.objects.create(category=cls.cat, first_name="Andher", last_name="G")
+
+    def ep(self, days_ago_start, days_ago_last):
+        hoy = timezone.localdate()
+        at = lambda n: timezone.make_aware(datetime.combine(hoy - timedelta(days=n), datetime.min.time().replace(hour=12)))
+        e = Episode.objects.create(player=self.p, template=self.t, started_at=at(days_ago_start))
+        ExamResult.objects.create(player=self.p, template=self.t, episode=e, recorded_at=at(days_ago_last),
+                                  result_data={"stage": "aguda"})
+        return e
+
+    def test_staleness_uses_last_record_or_note(self):
+        from exams.injury_metrics import last_updates, staleness
+        from exams.models import EpisodeNote
+        e = self.ep(400, 400)
+        lu = last_updates([e.id])[e.id]
+        self.assertEqual(staleness(lu), 400)
+        # Una entrada de bitácora reciente la deja al día.
+        EpisodeNote.objects.create(episode=e, entry_date=timezone.localdate() - timedelta(days=3), note="control")
+        self.assertIsNone(staleness(last_updates([e.id])[e.id]))
+
+    def test_daily_flags_stale_open_injury(self):
+        from api.daily_report import _lesionado, _open_episodes
+        self.ep(200, 200)
+        self.p.status = "injured"
+        self.p.save(update_fields=["status"])
+        eps = _open_episodes({self.p.id})
+        row = _lesionado(self.p, eps.get(self.p.id), None, None, [], [], None, timezone.localdate())
+        self.assertEqual(row["episode"]["stale_days"], 200)
+
+    def test_fresh_injury_is_not_flagged(self):
+        from api.daily_report import _open_episodes
+        self.ep(10, 2)
+        self.assertIsNone(_open_episodes({self.p.id})[self.p.id]["stale_days"])

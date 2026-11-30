@@ -45,6 +45,9 @@ export interface DailyEpisode {
   expected_return: string | null;
   days_to_return: number | null;
   plan: string | null;
+  /** Días sin actualizar, si superan el umbral (¿sigue lesionado?). */
+  stale_days?: number | null;
+  last_update?: string | null;
 }
 
 export interface DailyLoad {

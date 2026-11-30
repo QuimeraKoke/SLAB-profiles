@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import StaleInjuryNote from "@/components/injuries/StaleInjuryNote";
 
 import { api, ApiError } from "@/lib/api";
 import { usePermission } from "@/lib/permissions";
@@ -435,6 +436,12 @@ export default function EpisodeCard({
           <span className={`${styles.stagePill} ${stageClass(episode.stage)}`}>{stageLabel}</span>
         </div>
 
+        {m?.stale_days != null && (
+          <div className={styles.row}>
+            <StaleInjuryNote days={m.stale_days} />
+            <span className={styles.muted}>Actualiza la etapa o da de alta si ya volvió.</span>
+          </div>
+        )}
         <DateRow
           label="Inicio (lesión)"
           value={localDay(episode.started_at)}

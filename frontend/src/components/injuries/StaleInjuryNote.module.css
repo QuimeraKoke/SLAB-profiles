@@ -1,0 +1,6 @@
+.note, .compact {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px;
+  background: #fffaeb; border: 1px solid #fedf89; color: #93370d; font-size: 0.78rem; font-weight: 600;
+}
+.compact { padding: 1px 7px; font-size: 0.72rem; }
+.link { color: inherit; text-decoration: underline; text-underline-offset: 2px; }

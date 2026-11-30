@@ -37,6 +37,7 @@ function InjuryLines({ injuries, className }: { injuries: NonNullable<PlayerFlag
             i.days != null ? `día ${i.days}${i.since ? ` (desde ${fmtDate(i.since)})` : ""}` : "",
             i.severity ? `severidad ${FULLER[i.severity] ?? i.severity} (provisoria)` : "",
             i.expected_return ? `retorno estimado ${fmtDate(i.expected_return)}` : "",
+            i.stale_days != null ? `⚠ sin actualizar hace ${i.stale_days} días: ¿sigue lesionado?` : "",
           ].filter(Boolean).map((x) => <span key={x}> · {x}</span>)}
         </li>
       ))}

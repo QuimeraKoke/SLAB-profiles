@@ -287,7 +287,7 @@ export interface PlayerFlag {
   /** Lesiones abiertas (exams/injury_metrics). */
   injuries?: {
     title: string; stage: string; since: string | null; days: number | null;
-    expected_return: string | null; severity: string | null;
+    expected_return: string | null; severity: string | null; stale_days?: number | null;
   }[];
 }
 

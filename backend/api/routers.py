@@ -6414,8 +6414,13 @@ def _episode_metrics(episode: Episode) -> dict | None:
     (`exams.injury_metrics`). Sólo para lesiones."""
     if (episode.template.slug or "") != "lesiones":
         return None
-    from exams.injury_metrics import as_json, metrics
-    return as_json(metrics(episode))
+    from exams.injury_metrics import as_json, last_updates, metrics, staleness
+    out = as_json(metrics(episode))
+    if episode.status == Episode.STATUS_OPEN:
+        lu = last_updates([episode.id]).get(episode.id)
+        out["last_update"] = lu.isoformat() if lu else None
+        out["stale_days"] = staleness(lu)
+    return out
 
 
 @api.get("/players/{player_id}/episodes", response=list[EpisodeOut])

@@ -2,6 +2,7 @@
 
 import React, { useId, useState } from "react";
 import Link from "next/link";
+import StaleInjuryNote from "@/components/injuries/StaleInjuryNote";
 import { AlertTriangle, ArrowUpRight, CalendarClock, ChevronDown, ClipboardList, MessageSquarePlus, Pencil, Trash2 } from "lucide-react";
 
 import { api, ApiError } from "@/lib/api";
@@ -118,6 +119,7 @@ export default function LesionadoCard({
                   : `Retorno estimado: ${fmtDay(ep.expected_return)} (vencido)`
                 : "Sin retorno estimado"}
           </span>
+          <StaleInjuryNote days={ep.stale_days} playerId={row.player_id} />
         </div>
       )}
 

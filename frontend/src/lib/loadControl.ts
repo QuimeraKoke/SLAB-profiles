@@ -198,6 +198,7 @@ export interface AvailabilityRow {
     id: string; title: string; stage_label: string; severity: string | null; body_part: string | null;
     diagnosed_at: string; days_out: number; available_at: string | null;
     expected_return: string | null; days_to_return: number | null;
+    stale_days?: number | null;
   } | null;
 }
 export interface InjuryHistoryRow {

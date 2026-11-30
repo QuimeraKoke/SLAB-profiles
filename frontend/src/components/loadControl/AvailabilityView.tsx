@@ -9,6 +9,7 @@
  */
 
 import Link from "next/link";
+import StaleInjuryNote from "@/components/injuries/StaleInjuryNote";
 import React, { useEffect, useState } from "react";
 
 import { api, ApiError } from "@/lib/api";
@@ -79,7 +80,10 @@ export default function AvailabilityView({ microcycleId, day }: { microcycleId: 
                   <span className={`${styles.statusPill} ${styles[`status_${r.status}`]}`}>{r.status_label}</span>
                   {e && <span className={styles.muted}> · desde {shortDate(e.diagnosed_at)} ({e.days_out} días)</span>}
                 </span>
-                <span>{e ? returnText(e.days_to_return, e.expected_return) : null}</span>
+                <span>
+                  {e ? returnText(e.days_to_return, e.expected_return) : null}
+                  {e && <StaleInjuryNote days={e.stale_days} playerId={r.player_id} compact />}
+                </span>
               </div>
             );
           })}

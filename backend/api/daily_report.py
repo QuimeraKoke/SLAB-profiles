@@ -229,6 +229,9 @@ def _lesionado(p, episode, acwr_meta, wellness, player_alerts, player_notes,
                 None if available else ((expected - target_date).days if expected else None)
             ),
             "plan": (data.get("notes") or "").strip() or None,
+            # Lesión abierta sin actualizar hace más de INJURY_STALE_DAYS: "¿sigue lesionado?"
+            "stale_days": episode.get("stale_days"),
+            "last_update": episode["last_update"].isoformat() if episode.get("last_update") else None,
         }
 
     load = None
@@ -458,9 +461,14 @@ def _open_episodes(player_ids: set) -> dict:
     ):
         latest_data.setdefault(r[0], r[1] or {})
 
+    from exams.injury_metrics import last_updates, staleness
+
+    updated = last_updates([e.id for e in chosen.values()])
     return {
         pid: {
             "id": e.id,
+            "last_update": updated.get(e.id),
+            "stale_days": staleness(updated.get(e.id)) if e.template.slug == "lesiones" else None,
             "template_slug": e.template.slug or "",
             "template_name": e.template.name,
             "title": e.title,

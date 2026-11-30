@@ -196,6 +196,9 @@ export interface InjuryMetrics {
   /** Bandas de Fuller; provisoria mientras `en_curso`. */
   severidad: string | null;
   en_curso: boolean;
+  /** Sólo lesiones abiertas: días sin actualizar si superan el umbral. */
+  stale_days?: number | null;
+  last_update?: string | null;
 }
 
 export type ContractType = "permanent" | "loan_in" | "loan_out" | "youth";

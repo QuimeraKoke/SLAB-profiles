@@ -576,6 +576,8 @@ def player_flags(player_ids) -> dict:
                                       template__slug="lesiones")
                .select_related("template", "player").order_by("started_at"))
     calc = metrics_for(eps)
+    from exams.injury_metrics import last_updates, staleness
+    updated = last_updates([e.id for e in eps])
     for ep in eps:
         data = (latest_result(ep).result_data if latest_result(ep) else {}) or {}
         f = out.setdefault(str(ep.player_id), {"alerts": 0, "severity": None, "messages": []})
@@ -587,6 +589,7 @@ def player_flags(player_ids) -> dict:
             "days": m.get("dias_perdidos"),
             "expected_return": str(data.get("expected_return_date") or "")[:10] or None,
             "severity": m.get("severidad"),
+            "stale_days": staleness(updated.get(ep.id)),
         })
     return out
 
