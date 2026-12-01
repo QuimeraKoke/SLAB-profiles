@@ -28,6 +28,7 @@ import openpyxl
 from django.test import Client, TestCase
 
 from api.auth import issue_token
+from core.testing import club_admin
 from core.models import Category, Club, Department, Player, StaffMembership
 from exams.models import ExamResult, ExamTemplate
 
@@ -81,16 +82,9 @@ class FatigaCentralUploadTests(TestCase):
             category=cls.cat, first_name="Elías", last_name="Rojas")
 
     def setUp(self):
-        from django.contrib.auth import get_user_model
-
-        user = get_user_model().objects.create_superuser(
-            username="root", password="x")
-        m = StaffMembership.objects.create(
-            user=user, club=self.club, all_departments=True)
         # La membresía necesita la categoría: el endpoint filtra por
-        # `scope_categories`, y un superusuario CON membresía queda sujeto al
-        # alcance de esa membresía (el bypass total es sólo sin membresía).
-        m.categories.add(self.cat)
+        # `scope_categories`.
+        user = club_admin(self.club, "root", categories=(self.cat,))
         self.client = Client(HTTP_AUTHORIZATION=f"Bearer {issue_token(user)[0]}")
 
     def _post(self, rows, *, dry_run=True, recorded_at="2026-08-20T12:00:00"):

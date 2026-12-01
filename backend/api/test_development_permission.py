@@ -68,24 +68,13 @@ class DevelopmentPermissionTests(TestCase):
         for path in self._paths():
             self.assertNotEqual(c.get(path).status_code, 403, path)
 
-    def test_a_superuser_passes(self):
-        """Django's default, which the project's `_has_perm` follows.
-
-        Worth pinning: it is the only way the module is reachable today, and how
-        an admin verifies the screens still work while nobody else can.
-
-        The superuser gets a membership because these endpoints require one
-        independently of the permission ("Sin membresía de club") — without it
-        the 403 would come from the wrong place and this test would pass for a
-        reason that has nothing to do with the gate.
-        """
+    def test_a_superuser_is_refused(self):
+        """Superusers are platform accounts (api.auth.is_platform_admin): the
+        permission granted per club user is the only way in."""
         su = User.objects.create_superuser(username="root", password="x")
-        m = StaffMembership.objects.create(
-            user=su, club=self.club, all_departments=True)
-        m.categories.add(self.category)
         c = self._client(su)
         for path in self._paths():
-            self.assertNotEqual(c.get(path).status_code, 403, path)
+            self.assertEqual(c.get(path).status_code, 403, path)
 
     def test_unrelated_permissions_do_not_open_it(self):
         # Being an Editor is not enough, which is the entire point.

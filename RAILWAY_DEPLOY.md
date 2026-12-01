@@ -375,6 +375,29 @@ When you're ready to put the preview behind `app.s-lab.cl` or similar:
 
 Same drill for `api.s-lab.cl` → backend service.
 
+### SLAB Admin on its own domain (`admin.s-lab.cl`)
+
+SLAB Admin (clubs, their users, usage) is served by the **same frontend
+service** on a second domain. `src/proxy.ts` splits by host: on the admin
+domain only `/plataforma/*` and the login pages exist; on the club domain
+`/plataforma/*` redirects to the admin domain. The session is per-domain
+(localStorage), so being signed in to one doesn't sign you in to the other.
+
+1. Frontend service → **Networking** → **Custom Domain** → add
+   `admin.s-lab.cl`; CNAME it in DNS like above.
+2. Frontend service → **Variables** →
+   `NEXT_PUBLIC_ADMIN_URL=https://admin.s-lab.cl`, then **redeploy**
+   (it's inlined at build time, like `NEXT_PUBLIC_API_URL`).
+3. Backend service → add `https://admin.s-lab.cl` to
+   `CORS_ALLOWED_ORIGINS` (and `CSRF_TRUSTED_ORIGINS` if set).
+
+The platform account (superuser **without** a club membership) can only use
+SLAB Admin: the API answers 403 to anything else (`api/auth.py`,
+`PLATFORM_ADMIN_ALLOWED`), and signing in with it on the club domain is
+refused with a pointer to `admin.s-lab.cl`. To work inside a club, use an
+account that belongs to that club. Leaving `NEXT_PUBLIC_ADMIN_URL` unset
+keeps a single domain (SLAB Admin stays at `/plataforma`, own layout).
+
 ---
 
 ## 14. Cost note

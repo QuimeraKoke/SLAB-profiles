@@ -14,6 +14,9 @@ COPY . .
 # Locally, docker-compose can pass `--build-arg NEXT_PUBLIC_API_URL=...`.
 ARG NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
+# SLAB Admin's own host (e.g. https://admin.s-lab.cl). Empty = no host split.
+ARG NEXT_PUBLIC_ADMIN_URL
+ENV NEXT_PUBLIC_ADMIN_URL=${NEXT_PUBLIC_ADMIN_URL}
 
 # Build the production bundle.
 RUN npm run build

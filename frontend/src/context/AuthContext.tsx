@@ -4,6 +4,15 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { useRouter, usePathname } from "next/navigation";
 
 import { api, ApiError, getToken, setToken } from "@/lib/api";
+import {
+  ADMIN_HOME,
+  ADMIN_HOST,
+  ADMIN_URL,
+  adminHref,
+  isAdminPath,
+  isPlatformAdmin,
+  onAdminHost,
+} from "@/lib/adminSite";
 import type { ApiUser, LoginResponse, MeResponse, Membership } from "@/lib/types";
 
 interface AuthContextType {
@@ -22,6 +31,29 @@ interface AuthContextType {
 const PUBLIC_PATHS = ["/login", "/recuperar", "/restablecer", "/privacidad"];
 // Where a user with a temporary password is held until they replace it.
 export const CHANGE_PASSWORD_PATH = "/cambiar-contrasena";
+
+const CLUB_HOME = "/centro-de-mando";
+
+/** Where an account lands after signing in. The platform account (superuser
+ *  without a club) goes to SLAB Admin; everyone else to the Centro de mando. */
+function landingPath(user: ApiUser, membership: Membership | null): string {
+  if (user.must_change_password) return CHANGE_PASSWORD_PATH;
+  return isPlatformAdmin(user, membership) ? ADMIN_HOME : CLUB_HOME;
+}
+
+/** Reject a sign-in on the wrong site before storing any session. */
+function wrongSiteError(res: LoginResponse): ApiError | null {
+  if (onAdminHost() && !res.user.is_superuser) {
+    return new ApiError(403, "Esta cuenta no tiene acceso a SLAB Admin.");
+  }
+  if (ADMIN_URL && !onAdminHost() && isPlatformAdmin(res.user, res.membership)) {
+    return new ApiError(
+      403,
+      `Esta es una cuenta de administración de la plataforma. Ingresa en ${ADMIN_HOST}.`,
+    );
+  }
+  return null;
+}
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -67,18 +99,38 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } else if (user?.must_change_password && pathname !== CHANGE_PASSWORD_PATH) {
       router.push(CHANGE_PASSWORD_PATH);
     } else if (user && pathname === "/login") {
-      // Land authenticated users on the Centro de mando — the daily
-      // command-center view; the navbar category picker drives its data.
-      router.push("/centro-de-mando");
+      // Club staff land on the Centro de mando (daily command-center view);
+      // the platform account lands on SLAB Admin.
+      router.push(landingPath(user, membership));
+    } else if (user && !PUBLIC_PATHS.includes(pathname) && pathname !== CHANGE_PASSWORD_PATH) {
+      const platformAdmin = isPlatformAdmin(user, membership);
+      if (onAdminHost() && !user.is_superuser) {
+        // A club account has no business on the admin host.
+        setToken(null);
+        setUser(null);
+        setMembership(null);
+        router.push("/login");
+      } else if (platformAdmin && !isAdminPath(pathname)) {
+        // The platform account never opens club screens: without a club it
+        // would see every team mixed together (the API refuses it anyway).
+        if (ADMIN_URL && !onAdminHost()) {
+          setToken(null);
+          window.location.href = adminHref();
+        } else {
+          router.replace(ADMIN_HOME);
+        }
+      } else if (!user.is_superuser && isAdminPath(pathname)) {
+        router.replace(CLUB_HOME);
+      }
     }
-  }, [user, loading, pathname, router]);
+  }, [user, membership, loading, pathname, router]);
 
   const startSession = useCallback(
     (res: LoginResponse) => {
       setToken(res.access_token, res.expires_at);
       setUser(res.user);
       setMembership(res.membership);
-      router.push(res.user.must_change_password ? CHANGE_PASSWORD_PATH : "/centro-de-mando");
+      router.push(landingPath(res.user, res.membership));
     },
     [router],
   );
@@ -94,6 +146,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         method: "POST",
         body: JSON.stringify({ email, password }),
       });
+      const wrongSite = wrongSiteError(res);
+      if (wrongSite) throw wrongSite;
       startSession(res);
     },
     [startSession],

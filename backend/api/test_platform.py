@@ -146,3 +146,61 @@ class PlatformEndpointTests(TestCase):
         self.assertEqual(d["users"], 1)
         self.assertEqual([x["slug"] for x in d["available_departments"]],
                          ["kinesiologico", "psicosocial", "tactico"])
+
+
+class PlatformAdminGateTests(TestCase):
+    """Every superuser is a platform account and only reaches SLAB Admin.
+
+    Without a membership the scoping shows every club at once, so club screens
+    would mix teams; `JWTAuth` refuses everything outside SLAB Admin's needs.
+    The rule doesn't look at memberships: a stray one on a superuser (e.g. set
+    in Django admin) must not reopen the club screens.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        call_command("seed_role_groups", "--skip-backfill", stdout=open("/dev/null", "w"))
+        cls.club, _ = club_setup.create_club("Deportes Prueba", [{"name": "Serie 2010"}])
+        cls.root = User.objects.create_superuser("root", "root@slab.cl", "x")
+        cls.root_in_club = User.objects.create_superuser("rootclub", "rootclub@slab.cl", "x")
+        StaffMembership.objects.create(user=cls.root_in_club, club=cls.club,
+                                       all_categories=True, all_departments=True)
+
+    def _c(self, user) -> Client:
+        return Client(HTTP_AUTHORIZATION=f"Bearer {issue_token(user)[0]}")
+
+    def test_admin_de_plataforma_usa_slab_admin(self):
+        c = self._c(self.root)
+        cid = self.club.id
+        for path in ("/api/auth/me", "/api/platform/clubs", f"/api/platform/clubs/{cid}",
+                     "/api/users/meta", f"/api/users?club_id={cid}",
+                     f"/api/categories?club_id={cid}", f"/api/clubs/{cid}/departments",
+                     "/api/admin/usage"):
+            self.assertEqual(c.get(path).status_code, 200, path)
+
+    def test_admin_de_plataforma_no_entra_a_pantallas_de_club(self):
+        c = self._c(self.root)
+        cat = self.club.categories.first()
+        for path in ("/api/players", f"/api/categories/{cat.id}"):
+            r = c.get(path)
+            self.assertEqual(r.status_code, 403, path)
+            self.assertIn("SLAB Admin", r.json()["detail"])
+        r = c.post("/api/players", {"first_name": "X", "last_name": "Y", "category_id": str(cat.id)},
+                   content_type="application/json")
+        self.assertEqual(r.status_code, 403)
+        self.assertFalse(Player.objects.filter(first_name="X", last_name="Y").exists())
+
+    def test_superusuario_con_club_tambien_se_bloquea(self):
+        r = self._c(self.root_in_club).get("/api/players")
+        self.assertEqual(r.status_code, 403)
+        self.assertIn("SLAB Admin", r.json()["detail"])
+
+    def test_lista_permitida_es_exacta(self):
+        from api.auth import platform_admin_may_call as ok
+        self.assertTrue(ok("GET", "/api/users"))
+        self.assertTrue(ok("PATCH", "/api/users/5"))
+        self.assertFalse(ok("GET", "/api/users-export"))        # not a /users subpath
+        self.assertTrue(ok("GET", "/api/categories"))
+        self.assertFalse(ok("POST", "/api/categories"))          # read-only for admins
+        self.assertFalse(ok("GET", "/api/categories/1"))
+        self.assertFalse(ok("DELETE", "/api/clubs/1/departments"))

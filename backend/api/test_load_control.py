@@ -15,6 +15,7 @@ from django.test import Client, TestCase
 from django.utils import timezone
 
 from api.auth import issue_token
+from core.testing import club_admin
 from core.management.commands.backfill_cohorts import BRACKETS
 from core.models import (Bracket, Category, Club, Department, Player, Position,
                          StaffMembership, TeamSeason)
@@ -80,7 +81,10 @@ class LoadControlApiTests(TestCase):
 
     def client_for(self, role: str | None, club=None) -> Client:
         if role is None:
-            user = User.objects.create_superuser(f"su{User.objects.count()}", "su@x.com", "x")
+            # A club user holding every permission. (Superusers are platform
+            # accounts and only reach SLAB Admin — api.auth.is_platform_admin.)
+            user = club_admin(club or self.club, f"admin{User.objects.count()}",
+                              all_categories=True)
         else:
             user = User.objects.create_user(username=f"{role}{User.objects.count()}", password="x")
             user.groups.add(Group.objects.get(name=role))

@@ -20,6 +20,7 @@ from django.test import Client, TestCase
 from django.utils import timezone
 
 from api.auth import issue_token
+from core.testing import club_admin
 from core.models import Category, Club, Department, Player, StaffMembership
 from exams.models import ExamResult, ExamTemplate
 from goals.models import Alert, AlertSource, AlertStatus
@@ -45,9 +46,7 @@ class MedicacionBoardTests(TestCase):
         cls.outsider = Player.objects.create(category=cls.other, first_name="Otro", last_name="Sub21")
 
     def setUp(self):
-        self.user = User.objects.create_superuser(username="root", password="x")
-        m = StaffMembership.objects.create(user=self.user, club=self.club, all_departments=True)
-        m.categories.add(self.cat, self.other)
+        self.user = club_admin(self.club, "root", categories=(self.cat, self.other))
         self.client = Client(HTTP_AUTHORIZATION=f"Bearer {issue_token(self.user)[0]}")
         self.today = timezone.localdate()
 

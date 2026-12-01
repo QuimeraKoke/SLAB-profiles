@@ -143,8 +143,12 @@ export default function UsoPage() {
   // Refetch whenever filters change.
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError(null);
+    // Microtask: React 19 flags synchronous setState in an effect body.
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
+      setLoading(true);
+      setError(null);
+    });
     const params = new URLSearchParams({ bucket, n: String(rangeN) });
     if (categoryId) params.set("category_id", categoryId);
     api<UsagePayload>(`/admin/usage?${params}`)

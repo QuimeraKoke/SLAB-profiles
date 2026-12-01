@@ -220,11 +220,15 @@ services:
         # `command: npm run dev` override below so this only matters for
         # `docker compose build` parity with prod.
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000/api}
+        NEXT_PUBLIC_ADMIN_URL: ${NEXT_PUBLIC_ADMIN_URL:-}
     # Override the Dockerfile's prod CMD (npm start) with the dev server
     # so local docker-compose keeps hot-reloading the mounted source.
     command: npm run dev
     environment:
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000/api}
+      # Set to http://admin.localhost:3001 to try the SLAB Admin host split
+      # locally (*.localhost resolves to 127.0.0.1). Empty = single host.
+      NEXT_PUBLIC_ADMIN_URL: ${NEXT_PUBLIC_ADMIN_URL:-}
     volumes:
       - ./frontend:/app
       - frontend_node_modules:/app/node_modules

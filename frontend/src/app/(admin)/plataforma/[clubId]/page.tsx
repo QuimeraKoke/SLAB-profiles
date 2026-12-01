@@ -242,7 +242,7 @@ export default function PlataformaClubPage({ params }: PageProps) {
           <div className={styles.cardHead}>
             <h2 id="sec-usuarios" className={styles.cardTitle}>Usuarios</h2>
             <Link
-              href={`/configuraciones/usuarios?club=${club.id}`}
+              href={`/plataforma/usuarios?club=${club.id}`}
               className={styles.secondaryBtn}
             >
               Gestionar usuarios
@@ -252,7 +252,7 @@ export default function PlataformaClubPage({ params }: PageProps) {
             {club.users === 0
               ? "El club no tiene usuarios todavía."
               : `${club.users} usuario${club.users === 1 ? "" : "s"} del staff.`}{" "}
-            Roles, alcance y contraseñas se gestionan en Administración › Usuarios.
+            Roles, alcance y contraseñas se gestionan en Usuarios.
           </span>
         </section>
 

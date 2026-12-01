@@ -37,6 +37,7 @@ import { hasPermission } from "@/lib/permissions";
 import { useAssistant } from "@/context/AssistantContext";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { TEAM_LAYOUTS_CHANGED } from "@/components/reports/LayoutManager";
+import { adminHref } from "@/lib/adminSite";
 import type { ApiUser, Department } from "@/lib/types";
 import styles from "./Sidebar.module.css";
 
@@ -222,8 +223,8 @@ export default function Sidebar({ open = false, onClose }: SidebarProps = {}) {
       : null;
 
   // "Datos" — el hogar de datos del sidebar (§5/§7.1): Subir datos (carga por
-  // equipo, rol con permiso de captura) + Exportar datos (todo el staff) + Uso
-  // (solo superuser, movido aquí desde Administración).
+  // equipo, rol con permiso de captura) + Exportar datos (todo el staff).
+  // "Uso" moved to SLAB Admin (/plataforma/uso).
   const datosGroup: NavGroup = {
     label: "Datos",
     icon: Database,
@@ -234,7 +235,6 @@ export default function Sidebar({ open = false, onClose }: SidebarProps = {}) {
       { label: "Exportar datos", href: "/exportar" },
       { label: "Exportar reportes", href: "/exportar-reportes" },
       { label: "Fuentes", href: "/fuentes" },
-      ...(user?.is_superuser ? [{ label: "Uso", href: "/uso" }] : []),
     ],
   };
 
@@ -266,8 +266,9 @@ export default function Sidebar({ open = false, onClose }: SidebarProps = {}) {
       ...(hasPermission(user, "kine_plan.coordinate")
         ? [{ label: "Configuración kinésica", href: "/configuraciones/ejercicios" }]
         : []),
-      // Clubs, their categories and departments — platform owners only.
-      ...(user?.is_superuser ? [{ label: "SLAB Admin", href: "/plataforma" }] : []),
+      // SLAB Admin (clubs, their users, usage) lives on its own site; a
+      // superuser who also belongs to a club gets a doorway to it.
+      ...(user?.is_superuser ? [{ label: "SLAB Admin", href: adminHref() }] : []),
     ],
   };
 

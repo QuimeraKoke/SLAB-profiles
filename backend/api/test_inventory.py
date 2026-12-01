@@ -9,6 +9,7 @@ from django.test import Client, TestCase
 from django.utils import timezone
 
 from api.auth import issue_token
+from core.testing import club_admin
 from core.models import Category, Club, Department, Player, StaffMembership
 from exams.models import ExamResult, ExamTemplate
 
@@ -31,9 +32,7 @@ class InventoryTests(TestCase):
         cls.p3 = Player.objects.create(category=cls.otra, first_name="C", last_name="Tres")
 
     def setUp(self):
-        u = User.objects.create_superuser("root", "r@x.com", "x")
-        m = StaffMembership.objects.create(user=u, club=self.club, all_departments=True)
-        m.categories.add(self.cat, self.otra)
+        u = club_admin(self.club, "root", categories=(self.cat, self.otra))
         self.c = Client(HTTP_AUTHORIZATION=f"Bearer {issue_token(u)[0]}")
         self.hoy = timezone.localdate()
 
