@@ -15,7 +15,6 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
@@ -62,7 +61,10 @@ def set_own_password(user, password: str) -> None:
 def reset_url(user) -> str:
     uid = urlsafe_base64_encode(force_bytes(user.pk))
     token = default_token_generator.make_token(user)
-    return f"{settings.FRONTEND_BASE_URL.rstrip('/')}/restablecer?uid={uid}&token={token}"
+    from core import tenancy
+
+    # On the user's own host: their club's, or SLAB Admin for the platform.
+    return f"{tenancy.user_url(user)}/restablecer?uid={uid}&token={token}"
 
 
 def user_for_reset(uid: str, token: str):

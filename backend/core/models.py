@@ -29,6 +29,12 @@ class Club(models.Model):
         default=True,
         help_text="Permite enviar datos (seudonimizados) al proveedor de IA.",
     )
+    # The club's own host: <subdomain>.s-lab.cl (core.tenancy). Null = the
+    # club has none yet and its links fall back to FRONTEND_BASE_URL.
+    subdomain = models.CharField(
+        max_length=63, unique=True, null=True, blank=True,
+        help_text="Subdominio del club, p. ej. «talleres» → talleres.s-lab.cl.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self) -> str:

@@ -79,6 +79,30 @@
   color: #111;
 }
 
+/* The club whose host this is (talleres.s-lab.cl). */
+.hostClub {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  font-size: 1rem;
+  font-weight: 600;
+  color: #111;
+}
+
+.hostClubLogo {
+  height: 36px;
+  width: auto;
+}
+
+.hostMissing {
+  font-size: 15px;
+  line-height: 1.5;
+  text-align: center;
+  color: #111;
+  margin: 0 0 1rem;
+}
+
 .form {
   width: 100%;
   display: flex;
@@ -175,6 +199,8 @@
   }
 
   .logoText,
+  .hostClub,
+  .hostMissing,
   .label,
   .checkboxGroup,
   .forgotLink,

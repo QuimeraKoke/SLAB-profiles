@@ -2,8 +2,44 @@
 
 import React from "react";
 
+import { TENANT_BASE } from "@/lib/tenant";
 import type { PlatformCategoryIn } from "@/lib/types";
 import styles from "./plataforma.module.css";
+
+/** talleres.s-lab.cl from https://talleres.s-lab.cl */
+export const hostOf = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+
+/** The club's address: <subdomain>.s-lab.cl. Lowercases and drops anything
+ *  that can't go in a hostname as it is typed; the server validates. */
+export function SubdomainInput({ value, onChange, inputRef, invalid, describedBy, hint }: {
+  value: string;
+  onChange: (v: string) => void;
+  inputRef?: React.Ref<HTMLInputElement>;
+  invalid?: boolean;
+  describedBy?: string;
+  hint?: string;
+}) {
+  return (
+    <label className={styles.field}>
+      <span className={styles.label}>Dirección *</span>
+      <span className={styles.subdomainRow}>
+        <input
+          ref={inputRef}
+          value={value}
+          onChange={(e) => onChange(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))}
+          placeholder="talleres"
+          maxLength={63}
+          autoCapitalize="none"
+          spellCheck={false}
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedBy}
+        />
+        <span className={styles.subdomainSuffix}>.{TENANT_BASE ?? "s-lab.cl"}</span>
+      </span>
+      {hint && <span className={styles.hint}>{hint}</span>}
+    </label>
+  );
+}
 
 export function ClubLogo({ name, url, large = false }: {
   name: string;

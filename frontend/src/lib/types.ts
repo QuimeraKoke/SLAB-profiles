@@ -48,6 +48,8 @@ export interface Club {
   /** The club allows sending (pseudonymised) data to the AI provider.
    *  Off → assistants are hidden and nothing is sent (backend gate). */
   ai_enabled?: boolean;
+  /** <subdomain>.s-lab.cl — club users are sent to their own host. */
+  subdomain?: string | null;
 }
 
 /** A team report layout as the menu sees it (Dashboard → <dept> → <name>). */
@@ -2141,6 +2143,9 @@ export interface PlatformClubRow {
   id: string;
   name: string;
   logo_url: string | null;
+  /** <subdomain>.s-lab.cl, and its full origin (backend core.tenancy). */
+  subdomain: string | null;
+  url: string;
   created_at: string;
   categories: number;
   departments: number;
@@ -2184,6 +2189,8 @@ export interface PlatformClub {
   id: string;
   name: string;
   logo_url: string | null;
+  subdomain: string | null;
+  url: string;
   created_at: string;
   users: number;
   positions: number;

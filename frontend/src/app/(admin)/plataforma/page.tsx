@@ -9,10 +9,10 @@ import { useToast } from "@/components/ui/Toast/Toast";
 import { useAuth } from "@/context/AuthContext";
 import { api, ApiError } from "@/lib/api";
 import type { PlatformClubCreated, PlatformClubRow } from "@/lib/types";
-import { CategoryRows, ClubLogo, type CategoryDraft, toCategoryIn } from "./parts";
+import { CategoryRows, ClubLogo, SubdomainInput, type CategoryDraft, hostOf, toCategoryIn } from "./parts";
 import styles from "./plataforma.module.css";
 
-type FieldErrors = { name?: boolean; admin?: boolean };
+type FieldErrors = { name?: boolean; subdomain?: boolean; admin?: boolean };
 
 export default function PlataformaPage() {
   const { user } = useAuth();
@@ -25,6 +25,9 @@ export default function PlataformaPage() {
 
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
+  // Follows the name (server suggestion) until edited by hand.
+  const [subdomain, setSubdomain] = useState("");
+  const [subdomainEdited, setSubdomainEdited] = useState(false);
   const [cats, setCats] = useState<CategoryDraft[]>([]);
   const [withAdmin, setWithAdmin] = useState(true);
   const [admin, setAdmin] = useState({ first_name: "", last_name: "", email: "" });
@@ -33,6 +36,7 @@ export default function PlataformaPage() {
   const [submitting, setSubmitting] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
   const adminRef = useRef<HTMLInputElement>(null);
+  const subdomainRef = useRef<HTMLInputElement>(null);
   const errorId = "club-form-errors";
 
   useEffect(() => {
@@ -48,8 +52,29 @@ export default function PlataformaPage() {
     };
   }, [isRoot]);
 
+  useEffect(() => {
+    if (!open || subdomainEdited) return;
+    const typed = name.trim();
+    let cancelled = false;
+    const t = window.setTimeout(() => {
+      if (!typed) {
+        setSubdomain("");
+        return;
+      }
+      api<{ subdomain: string }>(`/platform/subdomain-suggestion?name=${encodeURIComponent(typed)}`)
+        .then((r) => !cancelled && setSubdomain(r.subdomain))
+        .catch(() => {});
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t);
+    };
+  }, [name, open, subdomainEdited]);
+
   const openCreate = () => {
     setName("");
+    setSubdomain("");
+    setSubdomainEdited(false);
     setCats([{ name: "Primer Equipo", cohort_year: "", is_senior: true }]);
     setWithAdmin(true);
     setAdmin({ first_name: "", last_name: "", email: "" });
@@ -62,14 +87,17 @@ export default function PlataformaPage() {
     e.preventDefault();
     const errors: FieldErrors = {};
     if (!name.trim()) errors.name = true;
+    if (subdomainEdited && !subdomain.trim()) errors.subdomain = true;
     if (withAdmin && (!admin.first_name.trim() || !admin.last_name.trim()
       || !/.+@.+\..+/.test(admin.email.trim()))) errors.admin = true;
     if (Object.keys(errors).length) {
       setFieldErrors(errors);
       setFormError(errors.name
         ? "Ingresa el nombre del club."
-        : "Completa nombre, apellido y un email válido del administrador.");
-      (errors.name ? nameRef : adminRef).current?.focus();
+        : errors.subdomain
+          ? "Ingresa la dirección del club."
+          : "Completa nombre, apellido y un email válido del administrador.");
+      (errors.name ? nameRef : errors.subdomain ? subdomainRef : adminRef).current?.focus();
       return;
     }
     setFieldErrors({});
@@ -80,6 +108,8 @@ export default function PlataformaPage() {
         method: "POST",
         body: JSON.stringify({
           name: name.trim(),
+          // Empty = the server suggests one from the name.
+          subdomain: subdomain.trim().toLowerCase() || null,
           categories: cats.filter((c) => c.name.trim()).map(toCategoryIn),
           admin: withAdmin
             ? { ...admin, email: admin.email.trim().toLowerCase() }
@@ -154,9 +184,16 @@ export default function PlataformaPage() {
                   <td>
                     <span className={styles.clubCell}>
                       <ClubLogo name={c.name} url={c.logo_url} />
-                      <Link href={`/plataforma/${c.id}`} className={styles.clubLink}>
-                        {c.name}
-                      </Link>
+                      <span>
+                        <Link href={`/plataforma/${c.id}`} className={styles.clubLink}>
+                          {c.name}
+                        </Link>
+                        {c.subdomain && (
+                          <a href={c.url} target="_blank" rel="noreferrer" className={styles.clubUrl}>
+                            {hostOf(c.url)}
+                          </a>
+                        )}
+                      </span>
                     </span>
                   </td>
                   <td className={styles.num}>{c.categories}</td>
@@ -185,6 +222,18 @@ export default function PlataformaPage() {
                 aria-describedby={fieldErrors.name ? errorId : undefined}
               />
             </label>
+
+            <SubdomainInput
+              inputRef={subdomainRef}
+              value={subdomain}
+              onChange={(v) => {
+                setSubdomain(v);
+                setSubdomainEdited(true);
+              }}
+              invalid={fieldErrors.subdomain}
+              describedBy={fieldErrors.subdomain ? errorId : undefined}
+              hint="Se propone a partir del nombre. Los usuarios del club ingresan por esta dirección."
+            />
 
             <div className={styles.ok}>
               Se crea con la plantilla base: <strong>Médico</strong> (notas diarias),{" "}

@@ -4,12 +4,18 @@ import { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ApiError, useAuth } from "@/context/AuthContext";
+import { api } from "@/lib/api";
+import { currentClubSubdomain } from "@/lib/tenant";
 import styles from "./page.module.css";
 
 const VIDEO_PLAYLIST = [
   "/videos/soccer-cherring.mp4",
   "/videos/soccer-warm.mp4"
 ];
+
+/** The club whose host this is (talleres.s-lab.cl), for the header.
+ *  "missing" = a subdomain no club uses. */
+type HostClub = { name: string; logo_url: string | null } | "missing" | null;
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -18,6 +24,23 @@ export default function LoginPage() {
   const [bgVideo, setBgVideo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [hostClub, setHostClub] = useState<HostClub>(null);
+
+  useEffect(() => {
+    const sub = currentClubSubdomain();
+    if (!sub) return;
+    let cancelled = false;
+    api<{ name: string; logo_url: string | null }>(
+      `/public/club?subdomain=${encodeURIComponent(sub)}`,
+    )
+      .then((club) => !cancelled && setHostClub(club))
+      .catch((err) => {
+        if (!cancelled && err instanceof ApiError && err.status === 404) setHostClub("missing");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     // Pick a random video on the client to prevent hydration mismatch
@@ -75,8 +98,22 @@ export default function LoginPage() {
             priority
           />
           <h1 className={styles.logoText}>SLAB</h1>
+          {hostClub && hostClub !== "missing" && (
+            <div className={styles.hostClub}>
+              {hostClub.logo_url && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={hostClub.logo_url} alt="" className={styles.hostClubLogo} />
+              )}
+              <span>{hostClub.name}</span>
+            </div>
+          )}
         </div>
 
+        {hostClub === "missing" ? (
+          <p role="alert" className={styles.hostMissing}>
+            No hay ningún club en esta dirección. Revisa el enlace que te enviaron.
+          </p>
+        ) : (
         <form className={styles.form} onSubmit={handleSubmit}>
           <div className={styles.inputGroup}>
             <label htmlFor="email" className={styles.label}>Correo</label>
@@ -127,6 +164,7 @@ export default function LoginPage() {
             </button>
           </div>
         </form>
+        )}
 
         <Link href="/privacidad" className={styles.privacyLink}>
           Privacidad y tus datos

@@ -347,6 +347,42 @@ FRONTEND_BASE_URL = env(
     "FRONTEND_BASE_URL", default="http://localhost:3000",
 )
 
+
+def _tenant_base(frontend_url: str) -> str:
+    """FRONTEND_BASE_URL without its club label: https://uchile.s-lab.cl →
+    s-lab.cl. '' when it has no club label (local dev: no tenant split)."""
+    from urllib.parse import urlsplit
+
+    host, _, port = urlsplit(frontend_url).netloc.partition(":")
+    labels = host.split(".")
+    if len(labels) < 3 or host.replace(".", "").isdigit():
+        return ""
+    return ".".join(labels[1:]) + (f":{port}" if port else "")
+
+
+# Each club lives on <Club.subdomain>.<TENANT_BASE_DOMAIN> (core.tenancy).
+# Empty = derived from FRONTEND_BASE_URL; with neither, no tenant split.
+TENANT_BASE_DOMAIN = (
+    env("TENANT_BASE_DOMAIN", default="").strip().lower().strip(".")
+    or _tenant_base(FRONTEND_BASE_URL)
+)
+
+# Every club host is a valid origin without listing it (the wildcard DNS +
+# Railway domain make any <club>.s-lab.cl reachable).
+if TENANT_BASE_DOMAIN:
+    import re as _re
+    from urllib.parse import urlsplit as _urlsplit
+
+    _scheme = _urlsplit(FRONTEND_BASE_URL).scheme or "https"
+    CORS_ALLOWED_ORIGIN_REGEXES = [
+        rf"^{_re.escape(_scheme)}://[a-z0-9-]+\.{_re.escape(TENANT_BASE_DOMAIN)}$",
+    ]
+
+# The frontend tells the API which club host it is on (api.auth).
+from corsheaders.defaults import default_headers as _cors_default_headers  # noqa: E402
+
+CORS_ALLOW_HEADERS = (*_cors_default_headers, "x-slab-club")
+
 # "Olvidé mi contraseña" links (core.account) stop working after an hour —
 # and after one use, since the token hashes the current password.
 PASSWORD_RESET_TIMEOUT = 60 * 60

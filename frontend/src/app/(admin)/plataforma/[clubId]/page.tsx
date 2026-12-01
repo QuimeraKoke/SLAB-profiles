@@ -10,7 +10,7 @@ import { useToast } from "@/components/ui/Toast/Toast";
 import { useAuth } from "@/context/AuthContext";
 import { api, ApiError } from "@/lib/api";
 import type { PlatformCategory, PlatformClub } from "@/lib/types";
-import { ClubLogo, type CategoryDraft, toCategoryIn } from "../parts";
+import { ClubLogo, SubdomainInput, type CategoryDraft, hostOf, toCategoryIn } from "../parts";
 import styles from "../plataforma.module.css";
 
 type PageProps = { params: Promise<{ clubId: string }> };
@@ -32,6 +32,7 @@ export default function PlataformaClubPage({ params }: PageProps) {
 
   const [renaming, setRenaming] = useState(false);
   const [newName, setNewName] = useState("");
+  const [newSubdomain, setNewSubdomain] = useState("");
 
   const [catOpen, setCatOpen] = useState(false);
   const [cat, setCat] = useState<CategoryDraft>({ name: "", cohort_year: "", is_senior: false });
@@ -42,6 +43,7 @@ export default function PlataformaClubPage({ params }: PageProps) {
   const logoInput = useRef<HTMLInputElement>(null);
   const catNameRef = useRef<HTMLInputElement>(null);
   const renameRef = useRef<HTMLInputElement>(null);
+  const subdomainRef = useRef<HTMLInputElement>(null);
   const errorId = "platform-form-errors";
 
   useEffect(() => {
@@ -131,6 +133,8 @@ export default function PlataformaClubPage({ params }: PageProps) {
       { method: "DELETE" }, `Categoría ${c.label} eliminada.`);
   };
 
+  const subdomainChanged = !!club.subdomain && newSubdomain.trim() !== club.subdomain;
+
   const submitRename = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) {
@@ -138,10 +142,22 @@ export default function PlataformaClubPage({ params }: PageProps) {
       renameRef.current?.focus();
       return;
     }
+    if (!newSubdomain.trim()) {
+      setFormError("Ingresa la dirección del club.");
+      subdomainRef.current?.focus();
+      return;
+    }
+    const body: { name?: string; subdomain?: string } = {};
+    if (newName.trim() !== club.name) body.name = newName.trim();
+    if (newSubdomain.trim() !== (club.subdomain ?? "")) body.subdomain = newSubdomain.trim();
+    if (!Object.keys(body).length) {
+      setRenaming(false);
+      return;
+    }
     const ok = await mutate("rename", `/platform/clubs/${club.id}`, {
       method: "PATCH",
-      body: JSON.stringify({ name: newName.trim() }),
-    }, "Nombre actualizado.");
+      body: JSON.stringify(body),
+    }, "Club actualizado.");
     if (ok) setRenaming(false);
   };
 
@@ -173,6 +189,14 @@ export default function PlataformaClubPage({ params }: PageProps) {
             <span className={styles.eyebrow}>SLAB Admin</span>
             <h1 className={styles.title}>{club.name}</h1>
             <p className={styles.subtitle}>
+              {club.subdomain && (
+                <>
+                  <a href={club.url} target="_blank" rel="noreferrer" className={styles.clubLink}>
+                    {hostOf(club.url)}
+                  </a>{" "}
+                  ·{" "}
+                </>
+              )}
               Creado el {new Date(club.created_at).toLocaleDateString("es-CL")} ·{" "}
               {club.positions} posiciones
             </p>
@@ -184,11 +208,12 @@ export default function PlataformaClubPage({ params }: PageProps) {
             className={styles.secondaryBtn}
             onClick={() => {
               setNewName(club.name);
+              setNewSubdomain(club.subdomain ?? "");
               setFormError(null);
               setRenaming(true);
             }}
           >
-            Renombrar
+            Editar nombre y dirección
           </button>
           <button
             type="button"
@@ -419,7 +444,7 @@ export default function PlataformaClubPage({ params }: PageProps) {
         )}
       </Modal>
 
-      <Modal open={renaming} title="Renombrar club" onClose={() => setRenaming(false)}>
+      <Modal open={renaming} title="Editar club" onClose={() => setRenaming(false)}>
         {renaming && (
           <form className={styles.form} onSubmit={submitRename} noValidate>
             <label className={styles.field}>
@@ -432,6 +457,19 @@ export default function PlataformaClubPage({ params }: PageProps) {
                 aria-describedby={formError ? errorId : undefined}
               />
             </label>
+            <SubdomainInput
+              inputRef={subdomainRef}
+              value={newSubdomain}
+              onChange={setNewSubdomain}
+              invalid={(!!formError && !newSubdomain.trim()) || undefined}
+              describedBy={formError ? errorId : undefined}
+            />
+            {subdomainChanged && (
+              <div className={styles.warn}>
+                La dirección actual ({club.subdomain}) dejará de funcionar, incluidos
+                los enlaces de correos ya enviados. Avísale al club la nueva dirección.
+              </div>
+            )}
             {formError && (
               <div id={errorId} className={styles.error} role="alert">{formError}</div>
             )}

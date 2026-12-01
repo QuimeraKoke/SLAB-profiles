@@ -9,6 +9,8 @@
 //    past the lifetime), we clear the session and bounce to /login instead of
 //    letting every endpoint fail silently.
 
+import { currentClubSubdomain } from "@/lib/tenant";
+
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "http://localhost:8000/api";
 
@@ -52,7 +54,11 @@ function getTokenExp(): number | null {
 }
 
 function isAuthEndpoint(path: string): boolean {
-  return path.startsWith("/auth/login") || path.startsWith("/auth/refresh");
+  return (
+    path.startsWith("/auth/login") ||
+    path.startsWith("/auth/refresh") ||
+    path.startsWith("/auth/handoff")
+  );
 }
 
 // ── Proactive sliding refresh ────────────────────────────────────────────────
@@ -122,6 +128,9 @@ export async function api<T = unknown>(
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
   }
+  // Which club host this is (api.auth refuses another club's account here).
+  const clubHost = currentClubSubdomain();
+  if (clubHost) headers.set("X-SLAB-Club", clubHost);
 
   const url = path.startsWith("http") ? path : `${API_URL}${path}`;
   const res = await fetch(url, { ...init, headers });

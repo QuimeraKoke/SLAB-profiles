@@ -148,7 +148,9 @@ def send_welcome_email(user_id, temp_password: str, reason: str = "welcome") -> 
     )
     club = membership.club if membership else None
     club_name = club.name if club else "tu equipo"
-    login_url = settings.FRONTEND_BASE_URL.rstrip("/") + "/login"
+    from core import tenancy
+
+    login_url = tenancy.club_url(club) + "/login"
 
     if reason == "reset":
         subject = "SLAB — Restablecimiento de contraseña"

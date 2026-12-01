@@ -13,6 +13,7 @@ import {
   isPlatformAdmin,
   onAdminHost,
 } from "@/lib/adminSite";
+import { onWrongClubHost } from "@/lib/tenant";
 import type { ApiUser, LoginResponse, MeResponse, Membership } from "@/lib/types";
 
 interface AuthContextType {
@@ -55,6 +56,47 @@ function wrongSiteError(res: LoginResponse): ApiError | null {
   return null;
 }
 
+/** A club account on another club's host (or on a host with no club):
+ *  the session continues on its own host. The token lives in this origin's
+ *  localStorage, so the API mints a one-minute code the club host redeems
+ *  (api.routers.auth_handoff). Resolves only if the redirect failed. */
+async function continueOnClubHost(user: ApiUser, membership: Membership | null): Promise<boolean> {
+  if (user.is_superuser || !onWrongClubHost(membership?.club.subdomain)) return false;
+  try {
+    const { url } = await api<{ url: string }>("/auth/handoff", { method: "POST" });
+    setToken(null);
+    window.location.replace(url);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** ?handoff=<code> from another club host → a session here. Memoised: the
+ *  code works for a minute and the mount effect may run twice (dev). */
+let handoffOnce: Promise<LoginResponse | null> | null = null;
+function redeemHandoff(): Promise<LoginResponse | null> {
+  handoffOnce ??= redeemHandoffNow();
+  return handoffOnce;
+}
+
+async function redeemHandoffNow(): Promise<LoginResponse | null> {
+  const params = new URLSearchParams(window.location.search);
+  const code = params.get("handoff");
+  if (!code) return null;
+  params.delete("handoff");
+  const rest = params.toString();
+  window.history.replaceState(null, "", `${window.location.pathname}${rest ? `?${rest}` : ""}`);
+  try {
+    return await api<LoginResponse>("/auth/handoff/redeem", {
+      method: "POST",
+      body: JSON.stringify({ code }),
+    });
+  } catch {
+    return null;
+  }
+}
+
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -68,6 +110,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     async function hydrate() {
+      const handed = await redeemHandoff();
+      if (handed) setToken(handed.access_token, handed.expires_at);
       const token = getToken();
       if (!token) {
         setLoading(false);
@@ -75,15 +119,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       try {
         const me = await api<MeResponse>("/auth/me");
+        // Leaves the page (keeps "Loading…") when this isn't the club's host.
+        if (await continueOnClubHost(me.user, me.membership)) return;
         if (!cancelled) {
           setUser(me.user);
           setMembership(me.membership);
         }
       } catch {
         setToken(null);
-      } finally {
-        if (!cancelled) setLoading(false);
       }
+      if (!cancelled) setLoading(false);
     }
     hydrate();
     return () => {
@@ -107,9 +152,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (onAdminHost() && !user.is_superuser) {
         // A club account has no business on the admin host.
         setToken(null);
-        setUser(null);
-        setMembership(null);
-        router.push("/login");
+        void Promise.resolve().then(() => {
+          setUser(null);
+          setMembership(null);
+          router.push("/login");
+        });
       } else if (platformAdmin && !isAdminPath(pathname)) {
         // The platform account never opens club screens: without a club it
         // would see every team mixed together (the API refuses it anyway).
@@ -148,6 +195,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
       const wrongSite = wrongSiteError(res);
       if (wrongSite) throw wrongSite;
+      if (!res.user.is_superuser && onWrongClubHost(res.membership?.club.subdomain)) {
+        setToken(res.access_token, res.expires_at);
+        if (await continueOnClubHost(res.user, res.membership)) return;
+      }
       startSession(res);
     },
     [startSession],

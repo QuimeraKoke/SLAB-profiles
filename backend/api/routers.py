@@ -12,7 +12,7 @@ from ninja import File, Form, NinjaAPI, Query, Schema
 from ninja.errors import HttpError
 from ninja.files import UploadedFile
 
-from core import account
+from core import account, tenancy
 from core.models import (
     Category,
     Club,
@@ -50,6 +50,9 @@ from .scoping import (
     scope_templates,
 )
 from .schemas import (
+    HandoffOut,
+    HandoffRedeemIn,
+    PublicClubOut,
     ChangePasswordIn,
     ForgotPasswordIn,
     OkOut,
@@ -310,6 +313,11 @@ def login(request, payload: LoginIn):
     user = authenticate(request, username=user_record.username, password=payload.password)
     if user is None or not user.is_active:
         raise HttpError(401, "Invalid credentials")
+    return _start_session(user, path="/api/auth/login")
+
+
+def _start_session(user, *, path: str) -> dict:
+    """A fresh token for `user`, stamped and logged as an "ingreso"."""
     _touch_last_login(user)
     token, expires_at = issue_token(user)
     membership = get_membership(user)
@@ -318,7 +326,7 @@ def login(request, payload: LoginIn):
     audit_context.set_user(user)
     try:
         with transaction.atomic():
-            log_access("ingreso", path="/api/auth/login")
+            log_access("ingreso", path=path)
     except Exception:  # noqa: BLE001 — never block a login on the access log
         logger.exception("audit: no se pudo registrar el ingreso")
     return {
@@ -327,6 +335,59 @@ def login(request, payload: LoginIn):
         "user": _serialize_user(user),
         "membership": _serialize_membership(membership),
     }
+
+
+# ── Club hosts (core.tenancy) ───────────────────────────────────────────
+# A club user who signs in on another club's host (or on a host with no
+# club) is sent to their own: the session can't follow by itself because the
+# token lives in that origin's localStorage, so the old host asks for a
+# one-minute handoff code and the new one trades it for a session.
+HANDOFF_SALT = "slab.auth.handoff"
+HANDOFF_MAX_AGE = 60  # seconds
+
+
+@api.get("/public/club", response=PublicClubOut, auth=None)
+def public_club(request, subdomain: str):
+    """Name + logo for the login page of <subdomain>.s-lab.cl. Nothing else
+    about the club is public."""
+    club = Club.objects.filter(subdomain=subdomain.strip().lower()).first()
+    if club is None:
+        raise HttpError(404, "No hay ningún club en esta dirección.")
+    return {"name": club.name, "logo_url": ClubOut.resolve_logo_url(club)}
+
+
+@api.post("/auth/handoff", response=HandoffOut)
+def auth_handoff(request):
+    """Where this user's session continues: their club's /login with a code."""
+    from django.core import signing
+
+    from core import tenancy
+
+    membership = get_membership(request.user)
+    club = membership.club if membership else None
+    if club is None or not club.subdomain or not tenancy.base_domain():
+        raise HttpError(400, "Esta cuenta no tiene una dirección de club.")
+    code = signing.dumps({"u": request.user.pk, "s": club.subdomain}, salt=HANDOFF_SALT)
+    return {"url": f"{tenancy.club_url(club)}/login?handoff={code}"}
+
+
+@api.post("/auth/handoff/redeem", response=LoginOut, auth=None)
+def auth_handoff_redeem(request, payload: HandoffRedeemIn):
+    """Trade a handoff code for a session — only on the host it was made for."""
+    from django.core import signing
+
+    try:
+        data = signing.loads(payload.code, salt=HANDOFF_SALT, max_age=HANDOFF_MAX_AGE)
+    except signing.BadSignature as exc:  # includes SignatureExpired
+        raise HttpError(401, "El enlace expiró. Vuelve a ingresar.") from exc
+    host_club = (request.headers.get("X-SLAB-Club") or "").strip().lower()
+    if host_club != data.get("s"):
+        raise HttpError(401, "El enlace no corresponde a esta dirección.")
+    user = User.objects.filter(pk=data.get("u"), is_active=True).first()
+    membership = get_membership(user) if user else None
+    if membership is None or membership.club.subdomain != data["s"]:
+        raise HttpError(401, "El enlace expiró. Vuelve a ingresar.")
+    return _start_session(user, path="/api/auth/handoff/redeem")
 
 
 @api.get("/auth/me", response=MeOut)
@@ -7315,6 +7376,7 @@ def _platform_club_payload(club: Club) -> dict:
     have = {d["slug"] for d in departments}
     return {
         "id": club.id, "name": club.name, "logo_url": ClubOut.resolve_logo_url(club),
+        "subdomain": club.subdomain, "url": tenancy.club_url(club),
         "created_at": club.created_at,
         "users": StaffMembership.objects.filter(club=club).count(),
         "positions": Position.objects.filter(club=club).count(),
@@ -7349,6 +7411,7 @@ def platform_clubs(request):
                       n_usr=Count("memberships", distinct=True))
             .order_by("name"))
     return [{"id": c.id, "name": c.name, "logo_url": ClubOut.resolve_logo_url(c),
+             "subdomain": c.subdomain, "url": tenancy.club_url(c),
              "created_at": c.created_at, "categories": c.n_cat, "departments": c.n_dep,
              "players": c.n_pla, "users": c.n_usr} for c in rows]
 
@@ -7360,11 +7423,14 @@ def platform_create_club(request, payload: PlatformClubIn):
     from core import club_setup
 
     _require_superuser(request)
+    subdomain = _platform_subdomain(None, payload.subdomain, name=payload.name)
     with transaction.atomic():
         club, _ = _setup_call(
             club_setup.create_club, payload.name,
             [{"name": c.name, "cohort_year": c.cohort_year, "is_senior": c.is_senior}
              for c in payload.categories])
+        club.subdomain = subdomain
+        club.save(update_fields=["subdomain"])
         admin_email = password = None
         if payload.admin is not None:
             user, password = _create_staff_user(
@@ -7383,19 +7449,45 @@ def platform_club(request, club_id: UUID):
     return _platform_club_payload(_platform_club(club_id))
 
 
+def _platform_subdomain(club, value: str | None, *, name: str | None = None) -> str:
+    try:
+        return tenancy.validate_for(club, value, name=name)
+    except tenancy.SubdomainError as exc:
+        raise HttpError(400, str(exc)) from exc
+
+
+@api.get("/platform/subdomain-suggestion")
+def platform_subdomain_suggestion(request, name: str):
+    """What "Nuevo club" pre-fills while the name is typed."""
+    _require_superuser(request)
+    sub = tenancy.suggest(name)
+    return {"subdomain": sub, "url": tenancy.club_url(Club(subdomain=sub))}
+
+
 @api.patch("/platform/clubs/{club_id}", response=PlatformClubOut)
 def platform_rename_club(request, club_id: UUID, payload: PlatformClubPatchIn):
+    """Rename the club and/or move it to another subdomain. Moving it breaks
+    the old address (and links in emails already sent) — the UI says so."""
     from core import club_setup
 
     _require_superuser(request)
     club = _platform_club(club_id)
-    name = payload.name.strip()
-    if not name:
-        raise HttpError(400, "Ingresa el nombre del club.")
-    if club_setup.name_taken(name, exclude=club):
-        raise HttpError(400, f"Ya existe un club llamado {name}.")
-    club.name = name
-    club.save(update_fields=["name"])
+    fields = []
+    if payload.name is not None:
+        name = payload.name.strip()
+        if not name:
+            raise HttpError(400, "Ingresa el nombre del club.")
+        if club_setup.name_taken(name, exclude=club):
+            raise HttpError(400, f"Ya existe un club llamado {name}.")
+        club.name = name
+        fields.append("name")
+    if payload.subdomain is not None:
+        if not payload.subdomain.strip():
+            raise HttpError(400, "Ingresa el subdominio del club.")
+        club.subdomain = _platform_subdomain(club, payload.subdomain)
+        fields.append("subdomain")
+    if fields:
+        club.save(update_fields=fields)
     return _platform_club_payload(club)
 
 

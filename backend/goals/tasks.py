@@ -114,8 +114,10 @@ def send_alert_email(alert_id: str) -> dict:
     }.get(alert.source_type, "[Alerta]")
     subject = f"{subject_prefix} {player.first_name} {player.last_name}"
 
+    from core import tenancy
+
     profile_url = (
-        f"{settings.FRONTEND_BASE_URL.rstrip('/')}"
+        f"{tenancy.club_url(player.category.club)}"
         f"/perfil/{player.id}?tab=objetivos"
     )
     text_body = (

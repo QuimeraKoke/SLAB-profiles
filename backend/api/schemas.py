@@ -63,6 +63,20 @@ class MeOut(Schema):
     membership: MembershipOut | None = None
 
 
+class PublicClubOut(Schema):
+    """What the login page of <subdomain>.s-lab.cl may show before sign-in."""
+    name: str
+    logo_url: str | None = None
+
+
+class HandoffOut(Schema):
+    url: str
+
+
+class HandoffRedeemIn(Schema):
+    code: str
+
+
 class LoginOut(Schema):
     access_token: str
     expires_at: datetime
@@ -156,6 +170,8 @@ class ClubOut(Schema):
     name: str
     logo_url: str | None = None
     ai_enabled: bool = True
+    # <subdomain>.s-lab.cl — the frontend sends club users to their own host.
+    subdomain: str | None = None
 
     @staticmethod
     def resolve_logo_url(obj) -> str | None:
@@ -1183,13 +1199,16 @@ class PlatformAdminIn(Schema):
 
 class PlatformClubIn(Schema):
     name: str
+    # Empty = suggested from the name (core.tenancy.suggest).
+    subdomain: str | None = None
     categories: list[PlatformCategoryIn] = []
     # Optional first Administrador of the club (all categories + departments).
     admin: PlatformAdminIn | None = None
 
 
 class PlatformClubPatchIn(Schema):
-    name: str
+    name: str | None = None
+    subdomain: str | None = None
 
 
 class PlatformDepartmentIn(Schema):
@@ -1200,6 +1219,8 @@ class PlatformClubRowOut(Schema):
     id: UUID
     name: str
     logo_url: str | None = None
+    subdomain: str | None = None
+    url: str
     created_at: datetime
     categories: int
     departments: int
@@ -1243,6 +1264,8 @@ class PlatformClubOut(Schema):
     id: UUID
     name: str
     logo_url: str | None = None
+    subdomain: str | None = None
+    url: str
     created_at: datetime
     users: int
     positions: int
