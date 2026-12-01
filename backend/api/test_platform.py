@@ -139,6 +139,34 @@ class PlatformEndpointTests(TestCase):
         self.assertEqual(self._c(self.root).delete(url).status_code, 400)
         self.assertTrue(Category.objects.filter(id=cat.id).exists())
 
+    def test_uso_se_filtra_por_club(self):
+        # Dos clubes con "Primer Equipo": el filtro por club los separa.
+        from django.utils import timezone
+        from exams.models import ExamResult
+
+        def club_with_results(name, n):
+            club, _ = club_setup.create_club(name, [{"name": "Primer Equipo", "is_senior": True}])
+            cat = club.categories.get()
+            player = Player.objects.create(category=cat, first_name="A", last_name=name)
+            tpl = ExamTemplate.objects.filter(department__club=club).first()
+            for _ in range(n):
+                ExamResult.objects.create(player=player, template=tpl,
+                                          recorded_at=timezone.now(), result_data={})
+            return club, cat
+
+        a, cat_a = club_with_results("Club A", 2)
+        b, _ = club_with_results("Club B", 3)
+
+        def total(query):
+            d = self._c(self.root).get(f"/api/admin/usage?bucket=week&n=2&{query}").json()
+            slugs = [x["slug"] for x in d["departments"]]
+            return sum(row.get(s, 0) for row in d["series"] for s in slugs)
+
+        self.assertEqual(total(""), 5)
+        self.assertEqual(total(f"club_id={a.id}"), 2)
+        self.assertEqual(total(f"club_id={b.id}"), 3)
+        self.assertEqual(total(f"club_id={a.id}&category_id={cat_a.id}"), 2)
+
     def test_detalle_cuenta_usuarios_y_ofrece_el_catalogo(self):
         club, _ = club_setup.create_club("Deportes Prueba", [])
         StaffMembership.objects.create(user=self.staff, club=club)

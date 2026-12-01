@@ -46,8 +46,23 @@ def _club(request, club_id: str | None) -> str:
     return club_id
 
 
-def _filtered(qs, club, desde, hasta, usuario, jugador):
-    qs = qs.filter(club_id=club)
+# "Usuario" picker: everyone, only people (hides the automatic syncs, alerts
+# and AI calls logged as Sistema), only Sistema, or one person's email.
+PERSONAS, SISTEMA = "personas", "sistema"
+
+
+def _by_actor(qs, quien: str):
+    if not quien:
+        return qs
+    if quien == PERSONAS:
+        return qs.exclude(actor_email="")
+    if quien == SISTEMA:
+        return qs.filter(actor_email="")
+    return qs.filter(actor_email__iexact=quien)
+
+
+def _filtered(qs, club, desde, hasta, usuario, jugador, quien=""):
+    qs = _by_actor(qs.filter(club_id=club), quien)
     tz = timezone.get_current_timezone()
     if desde:
         qs = qs.filter(at__gte=timezone.make_aware(datetime.combine(desde, time.min), tz))
@@ -87,9 +102,10 @@ def _page(qs, before: int | None):
 
 @router.get("/changes")
 def changes(request, club_id: str | None = None, desde: date | None = None, hasta: date | None = None,
-            usuario: str = "", jugador: str = "", accion: str = "", before: int | None = None):
+            usuario: str = "", jugador: str = "", accion: str = "", quien: str = "",
+            before: int | None = None):
     club = _club(request, club_id)
-    qs = _filtered(ChangeEvent.objects.all(), club, desde, hasta, usuario, jugador)
+    qs = _filtered(ChangeEvent.objects.all(), club, desde, hasta, usuario, jugador, quien)
     if accion in ACTION_LABEL:
         qs = qs.filter(action=accion)
     rows, more = _page(qs, before)
@@ -98,14 +114,77 @@ def changes(request, club_id: str | None = None, desde: date | None = None, hast
 
 @router.get("/access")
 def access(request, club_id: str | None = None, desde: date | None = None, hasta: date | None = None,
-           usuario: str = "", jugador: str = "", tipo: str = "", before: int | None = None):
+           usuario: str = "", jugador: str = "", tipo: str = "", quien: str = "",
+           before: int | None = None):
     club = _club(request, club_id)
-    qs = _filtered(AccessEvent.objects.all(), club, desde, hasta, usuario, jugador)
+    qs = _filtered(AccessEvent.objects.all(), club, desde, hasta, usuario, jugador, quien)
     if tipo:
         qs = qs.filter(kind=tipo)
     rows, more = _page(qs, before)
     return {"rows": [_access_row(e) for e in rows], "more": more,
             "kinds": [{"id": k, "label": v} for k, v in KIND_LABEL.items()]}
+
+
+def _names(emails) -> dict[str, str]:
+    from django.contrib.auth import get_user_model
+
+    out = {}
+    for u in get_user_model().objects.filter(email__in=list(emails)):
+        full = f"{u.first_name} {u.last_name}".strip()
+        out[u.email.lower()] = full or u.email
+    return out
+
+
+@router.get("/actors")
+def actors(request, club_id: str | None = None):
+    """Everyone who appears in this club's logs, for the "Usuario" picker."""
+    club = _club(request, club_id)
+    emails = {e.lower() for e in ChangeEvent.objects.filter(club_id=club).exclude(actor_email="")
+              .values_list("actor_email", flat=True).distinct()}
+    emails |= {e.lower() for e in AccessEvent.objects.filter(club_id=club).exclude(actor_email="")
+               .values_list("actor_email", flat=True).distinct()}
+    names = _names(emails)
+    rows = [{"email": e, "name": names.get(e, e)} for e in emails]
+    return sorted(rows, key=lambda r: (r["name"].lower(), r["email"]))
+
+
+# Not "using the platform": signing in, and the AI calls a screen makes.
+TOP_IGNORED_KINDS = ("ingreso", "ia")
+TOP_DEFAULT_DAYS = 30
+
+
+@router.get("/top")
+def top_users(request, club_id: str | None = None, desde: date | None = None,
+              hasta: date | None = None, limit: int = 3):
+    """The people who used the platform most in the period: records they
+    created/edited/deleted plus player records and reports they opened.
+    Sistema (syncs, alerts, AI) is left out. No dates = the last 30 days."""
+    from django.db.models import Count
+
+    club = _club(request, club_id)
+    default_period = not desde and not hasta
+    if default_period:
+        desde = timezone.localdate() - timedelta(days=TOP_DEFAULT_DAYS - 1)
+    changes = (_filtered(ChangeEvent.objects.all(), club, desde, hasta, "", "", PERSONAS)
+               .values("actor_email").annotate(n=Count("id")))
+    views = (_filtered(AccessEvent.objects.exclude(kind__in=TOP_IGNORED_KINDS), club, desde, hasta,
+                       "", "", PERSONAS)
+             .values("actor_email").annotate(n=Count("id")))
+    tally: dict[str, dict] = {}
+    for r in changes:
+        tally.setdefault(r["actor_email"].lower(), {"changes": 0, "views": 0})["changes"] += r["n"]
+    for r in views:
+        tally.setdefault(r["actor_email"].lower(), {"changes": 0, "views": 0})["views"] += r["n"]
+    ranked = sorted(tally.items(), key=lambda kv: (-(kv[1]["changes"] + kv[1]["views"]), kv[0]))
+    ranked = ranked[:max(1, min(limit, 10))]
+    names = _names(e for e, _ in ranked)
+    return {
+        "desde": desde.isoformat() if desde else None,
+        "hasta": hasta.isoformat() if hasta else None,
+        "default_period": default_period,
+        "rows": [{"email": e, "name": names.get(e, e), **c, "total": c["changes"] + c["views"]}
+                 for e, c in ranked],
+    }
 
 
 def _csv(name: str, header: list[str], rows) -> HttpResponse:
@@ -125,9 +204,9 @@ def _local(dt_) -> str:
 
 @router.get("/changes.csv")
 def changes_csv(request, club_id: str | None = None, desde: date | None = None, hasta: date | None = None,
-                usuario: str = "", jugador: str = "", accion: str = ""):
+                usuario: str = "", jugador: str = "", accion: str = "", quien: str = ""):
     club = _club(request, club_id)
-    qs = _filtered(ChangeEvent.objects.all(), club, desde, hasta, usuario, jugador)
+    qs = _filtered(ChangeEvent.objects.all(), club, desde, hasta, usuario, jugador, quien)
     if accion in ACTION_LABEL:
         qs = qs.filter(action=accion)
     rows = ([_local(e.at), e.actor_email or e.source, ACTION_LABEL.get(e.action, e.action),
@@ -139,9 +218,9 @@ def changes_csv(request, club_id: str | None = None, desde: date | None = None, 
 
 @router.get("/access.csv")
 def access_csv(request, club_id: str | None = None, desde: date | None = None, hasta: date | None = None,
-               usuario: str = "", jugador: str = "", tipo: str = ""):
+               usuario: str = "", jugador: str = "", tipo: str = "", quien: str = ""):
     club = _club(request, club_id)
-    qs = _filtered(AccessEvent.objects.all(), club, desde, hasta, usuario, jugador)
+    qs = _filtered(AccessEvent.objects.all(), club, desde, hasta, usuario, jugador, quien)
     if tipo:
         qs = qs.filter(kind=tipo)
     rows = ([_local(e.at), e.actor_email or "Sistema", KIND_LABEL.get(e.kind, e.kind), e.player_name,

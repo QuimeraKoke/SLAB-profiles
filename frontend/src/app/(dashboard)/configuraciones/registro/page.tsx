@@ -38,6 +38,11 @@ interface BackupRow {
   size_bytes: number | null; tables: number | null; error: string;
 }
 interface Page<T> { rows: T[]; more: boolean }
+interface Actor { email: string; name: string }
+interface TopUsers {
+  desde: string | null; hasta: string | null; default_period: boolean;
+  rows: { email: string; name: string; changes: number; views: number; total: number }[];
+}
 
 // Mirrors audit/access.py KIND_LABEL.
 const KINDS: { id: string; label: string }[] = [
@@ -102,7 +107,7 @@ function RegistroInner() {
   const tab = (TABS.find((t) => t.id === sp.get("tab"))?.id ?? "cambios") as Tab;
   const filters = {
     desde: sp.get("desde") ?? "", hasta: sp.get("hasta") ?? "",
-    usuario: sp.get("usuario") ?? "", jugador: sp.get("jugador") ?? "", accion: sp.get("accion") ?? "",
+    quien: sp.get("quien") ?? "", jugador: sp.get("jugador") ?? "", accion: sp.get("accion") ?? "",
     tipo: sp.get("tipo") ?? "",
   };
   const [meta, setMeta] = useState<UsersMeta | null>(null);
@@ -124,6 +129,8 @@ function RegistroInner() {
     retention: { daily_days: number; monthly_months: number } } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [actors, setActors] = useState<Actor[]>([]);
+  const [top, setTop] = useState<TopUsers | null>(null);
 
   useEffect(() => {
     if (!canView || membership) return;
@@ -156,6 +163,28 @@ function RegistroInner() {
     }
     return () => { cancelled = true; };
   }, [canView, clubId, tab, query]);
+
+  // Everyone in this club's logs, for the "Usuario" picker.
+  useEffect(() => {
+    if (!canView || !clubId) return;
+    let cancelled = false;
+    const qs = membership ? "" : `?club_id=${encodeURIComponent(clubId)}`;
+    api<Actor[]>(`/audit/actors${qs}`).then((d) => { if (!cancelled) setActors(d); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [canView, clubId, membership]);
+
+  // Top 3 people for the filtered period (default: last 30 days).
+  const { desde, hasta } = JSON.parse(filterKey) as { desde: string; hasta: string };
+  useEffect(() => {
+    if (!canView || !clubId || tab === "respaldos") return;
+    let cancelled = false;
+    const qs = new URLSearchParams();
+    if (!membership) qs.set("club_id", clubId);
+    if (desde) qs.set("desde", desde);
+    if (hasta) qs.set("hasta", hasta);
+    api<TopUsers>(`/audit/top?${qs}`).then((d) => { if (!cancelled) setTop(d); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [canView, clubId, membership, tab, desde, hasta]);
 
   const loadMore = async () => {
     setLoadingMore(true);
@@ -230,14 +259,68 @@ function RegistroInner() {
         )}
       </div>
 
+      {tab !== "respaldos" && top && (
+        <section className={styles.topCard} aria-labelledby="top-head">
+          <h2 id="top-head" className={styles.h2}>
+            Quiénes más usan SLAB{" "}
+            <span className={base.muted}>
+              {top.default_period ? "· últimos 30 días" : "· período filtrado"}
+            </span>
+          </h2>
+          {top.rows.length === 0 ? (
+            <p className={base.muted}>Nadie del club registró actividad en este período.</p>
+          ) : (
+            <ol className={styles.topList}>
+              {top.rows.map((r, i) => (
+                <li key={r.email}>
+                  <button
+                    type="button"
+                    className={`${styles.topItem} ${filters.quien === r.email ? styles.topItemOn : ""}`}
+                    onClick={() => setUrl({ quien: filters.quien === r.email ? "" : r.email })}
+                    aria-pressed={filters.quien === r.email}
+                    title={filters.quien === r.email ? "Quitar filtro" : `Ver solo a ${r.name}`}
+                  >
+                    <span className={styles.topRank}>{i + 1}</span>
+                    <span className={styles.topWho}>
+                      <strong>{r.name}</strong>
+                      <span className={base.muted}>
+                        {r.changes.toLocaleString("es-CL")} {r.changes === 1 ? "cambio" : "cambios"} ·{" "}
+                        {r.views.toLocaleString("es-CL")} {r.views === 1 ? "ficha o informe" : "fichas o informes"}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          )}
+          <p className={`${base.muted} ${styles.topNote}`}>
+            Cuenta registros creados, editados o borrados y fichas o informes abiertos. No incluye inicios de
+            sesión ni lo que hace Sistema (sincronizaciones, alertas, IA).
+          </p>
+        </section>
+      )}
+
       {tab !== "respaldos" && (
         <form className={styles.filters} onSubmit={(e) => { e.preventDefault(); setUrl(draft); }}>
           <label className={base.field}><span className={base.label}>Desde</span>
             <input type="date" value={draft.desde} onChange={(e) => setDraft({ ...draft, desde: e.target.value })} /></label>
           <label className={base.field}><span className={base.label}>Hasta</span>
             <input type="date" value={draft.hasta} onChange={(e) => setDraft({ ...draft, hasta: e.target.value })} /></label>
-          <label className={base.field}><span className={base.label}>Usuario (correo)</span>
-            <input type="search" value={draft.usuario} onChange={(e) => setDraft({ ...draft, usuario: e.target.value })} /></label>
+          <label className={base.field}><span className={base.label}>Usuario</span>
+            <select value={draft.quien} onChange={(e) => setDraft({ ...draft, quien: e.target.value })}>
+              <option value="">Todos</option>
+              <option value="personas">Solo personas</option>
+              <option value="sistema">Sistema</option>
+              {actors.length > 0 && (
+                <optgroup label="Personas">
+                  {actors.map((a) => (
+                    <option key={a.email} value={a.email}>
+                      {a.name !== a.email ? `${a.name} — ${a.email}` : a.email}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select></label>
           <label className={base.field}><span className={base.label}>Jugador</span>
             <input type="search" value={draft.jugador} onChange={(e) => setDraft({ ...draft, jugador: e.target.value })} /></label>
           {tab === "cambios" && (

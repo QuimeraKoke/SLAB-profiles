@@ -159,3 +159,79 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* "Quiénes más usan SLAB": top 3 people of the period. */
+.topCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.topList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.topItem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #f9fafb;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.topItem:hover {
+  border-color: #a78bfa;
+}
+
+.topItemOn {
+  border-color: #6d28d9;
+  background: #f5f3ff;
+}
+
+.topRank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #ede9fe;
+  color: #5b21b6;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.topWho {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.topWho strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topNote {
+  margin: 0;
+  font-size: 0.8rem;
+}

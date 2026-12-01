@@ -136,6 +136,51 @@ class AuditTests(TestCase):
         self.assertEqual(csv.status_code, 200)
         self.assertIn("Fecha;Usuario;Acción", csv.content.decode("utf-8-sig"))
 
+    # ── uso empírico: filtro por usuario y top de personas ────────────────
+
+    def _events(self):
+        club = str(self.club.pk)
+        mk = AccessEvent.objects.create
+        for _ in range(3):
+            mk(kind="ficha", club_id=club, actor_email="ed@test.cl")
+        mk(kind="ingreso", club_id=club, actor_email="ed@test.cl")      # not usage
+        mk(kind="descarga", club_id=club, actor_email="mgr@test.cl")
+        for _ in range(5):
+            mk(kind="ia", club_id=club, actor_email="")                  # Sistema
+        mk(kind="ficha", club_id=str(self.other.pk), actor_email="mgr@other.cl")
+        ChangeEvent.objects.create(action="create", model="core.Player", object_id="1",
+                                   club_id=club, actor_email="mgr@test.cl")
+        ChangeEvent.objects.create(action="create", model="core.Player", object_id="2",
+                                   club_id=club, actor_email="")
+
+    def test_filtro_por_usuario_personas_y_sistema(self):
+        self._events()
+        get = lambda q: self.client.get(f"/api/audit/access?{q}", **self._auth(self.manager)).json()["rows"]
+        self.assertEqual({r["actor"] for r in get("quien=personas")}, {"ed@test.cl", "mgr@test.cl"})
+        self.assertEqual({r["actor"] for r in get("quien=sistema")}, {"Sistema"})
+        self.assertEqual(len(get("quien=ED@test.cl")), 4)
+        self.assertEqual(len(get("")), 10)
+        ch = self.client.get("/api/audit/changes?quien=personas", **self._auth(self.manager)).json()["rows"]
+        self.assertEqual([r["actor"] for r in ch], ["mgr@test.cl"])
+
+    def test_lista_de_usuarios_solo_del_club(self):
+        self._events()
+        d = self.client.get("/api/audit/actors", **self._auth(self.manager)).json()
+        self.assertEqual([r["email"] for r in d], ["ed@test.cl", "mgr@test.cl"])
+
+    def test_top_de_personas_sin_sistema_ni_ingresos(self):
+        self._events()
+        d = self.client.get("/api/audit/top", **self._auth(self.manager)).json()
+        self.assertTrue(d["default_period"])
+        self.assertEqual([(r["email"], r["changes"], r["views"]) for r in d["rows"]],
+                         [("ed@test.cl", 0, 3), ("mgr@test.cl", 1, 1)])
+        # A period with nothing in it.
+        d = self.client.get("/api/audit/top?desde=2020-01-01&hasta=2020-01-31",
+                            **self._auth(self.manager)).json()
+        self.assertEqual(d["rows"], [])
+        self.assertFalse(d["default_period"])
+        self.assertEqual(self.client.get("/api/audit/top", **self._auth(self.editor)).status_code, 403)
+
     def test_respaldos_muestran_el_ultimo_bueno(self):
         BackupRun.objects.create(status=BackupRun.OK, size_bytes=10, tables=5, key="diario/a.dump")
         BackupRun.objects.create(status=BackupRun.FAILED, error="boom")

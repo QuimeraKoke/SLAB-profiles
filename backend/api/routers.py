@@ -6953,6 +6953,7 @@ def usage_bucket_starts(now: datetime, bucket: str, n: int) -> list[datetime]:
 @api.get("/admin/usage")
 def admin_usage(
     request,
+    club_id: str | None = None,
     category_id: str | None = None,
     bucket: str = "week",
     n: int = 12,
@@ -6985,6 +6986,10 @@ def admin_usage(
     cutoff = bucket_starts[0]
 
     qs = ExamResult.objects.filter(recorded_at__gte=cutoff)
+    # Category names repeat across clubs ("Primer Equipo"), so the page
+    # picks a club first; no club = the whole platform.
+    if club_id:
+        qs = qs.filter(player__category__club_id=club_id)
     if category_id:
         qs = qs.filter(player__category_id=category_id)
 

@@ -14,7 +14,7 @@ import {
 
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
-import type { Category } from "@/lib/types";
+import type { Category, PlatformClubRow } from "@/lib/types";
 import styles from "./page.module.css";
 
 type Bucket = "week" | "month";
@@ -104,6 +104,8 @@ function formatBucketLabel(iso: string, bucket: Bucket): string {
 
 export default function UsoPage() {
   const { user } = useAuth();
+  const [clubs, setClubs] = useState<PlatformClubRow[]>([]);
+  const [clubId, setClubId] = useState<string>("");
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoryId, setCategoryId] = useState<string>("");
   const [bucket, setBucket] = useState<Bucket>("week");
@@ -122,15 +124,37 @@ export default function UsoPage() {
     if (!valid) setRangeN(RANGE_OPTIONS[next][0].n);
   };
 
-  // Load categories once, then auto-select Primer Equipo if present.
+  // Clubs once. Category names repeat across clubs ("Primer Equipo"), so
+  // the category picker only opens once a club is chosen.
   useEffect(() => {
     let cancelled = false;
-    api<Category[]>("/categories")
+    api<PlatformClubRow[]>("/platform/clubs")
+      .then((rows) => !cancelled && setClubs(rows))
+      .catch(() => !cancelled && setClubs([]));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // The chosen club's categories, with its first team pre-selected.
+  useEffect(() => {
+    let cancelled = false;
+    if (!clubId) {
+      void Promise.resolve().then(() => {
+        if (cancelled) return;
+        setCategories([]);
+        setCategoryId("");
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+    api<Category[]>(`/categories?club_id=${encodeURIComponent(clubId)}`)
       .then((cats) => {
         if (cancelled) return;
         setCategories(cats);
-        const primer = cats.find((c) => c.name === "Primer Equipo");
-        if (primer) setCategoryId(primer.id);
+        const senior = cats.find((c) => c.label === "Primer Equipo");
+        setCategoryId(senior ? senior.id : "");
       })
       .catch(() => {
         if (!cancelled) setCategories([]);
@@ -138,7 +162,7 @@ export default function UsoPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [clubId]);
 
   // Refetch whenever filters change.
   useEffect(() => {
@@ -150,6 +174,7 @@ export default function UsoPage() {
       setError(null);
     });
     const params = new URLSearchParams({ bucket, n: String(rangeN) });
+    if (clubId) params.set("club_id", clubId);
     if (categoryId) params.set("category_id", categoryId);
     api<UsagePayload>(`/admin/usage?${params}`)
       .then((d) => {
@@ -165,7 +190,7 @@ export default function UsoPage() {
     return () => {
       cancelled = true;
     };
-  }, [bucket, categoryId, rangeN]);
+  }, [bucket, clubId, categoryId, rangeN]);
 
   const chartData = useMemo(() => {
     if (!data) return [];
@@ -233,15 +258,35 @@ export default function UsoPage() {
 
       <div className={styles.controls}>
         <label className={styles.field}>
+          <span className={styles.label}>Club</span>
+          <select
+            value={clubId}
+            onChange={(e) => {
+              setClubId(e.target.value);
+              setCategoryId("");
+            }}
+          >
+            <option value="">Todos los clubes</option>
+            {clubs.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className={styles.field}>
           <span className={styles.label}>Equipo o serie</span>
           <select
             value={categoryId}
             onChange={(e) => setCategoryId(e.target.value)}
+            disabled={!clubId}
+            title={clubId ? undefined : "Elige un club primero"}
           >
-            <option value="">Todas</option>
+            <option value="">{clubId ? "Todas" : "Elige un club"}</option>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.name}
+                {c.label_hint ? `${c.label} · ${c.label_hint}` : c.label}
               </option>
             ))}
           </select>
