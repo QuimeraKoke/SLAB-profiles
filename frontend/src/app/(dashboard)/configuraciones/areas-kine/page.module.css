@@ -9,3 +9,7 @@
 .peopleList { max-height: 260px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 2px 12px; }
 .person { display: flex; align-items: center; gap: 8px; padding: 6px 2px; font-size: 0.9rem; cursor: pointer; }
 .person input { width: 18px; height: 18px; }
+
+.warn { padding: 10px 14px; border-radius: 8px; background: #fffaeb; border: 1px solid #fedf89; color: #93370d; font-size: 0.88rem; }
+.info { padding: 10px 14px; border-radius: 8px; background: #f5f6ff; border: 1px solid #e0e3ff; color: #1f2937; font-size: 0.88rem; }
+.missing { color: #b54708; font-weight: 600; }

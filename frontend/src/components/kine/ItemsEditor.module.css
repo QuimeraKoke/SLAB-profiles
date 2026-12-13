@@ -12,6 +12,7 @@
 .field { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: #374151; min-width: 0; }
 .field input, .field select { padding: 7px 9px; border: 1px solid #d1d5db; border-radius: 6px; font: inherit; font-size: 16px; min-width: 0; background: #fff; }
 .addRow { display: flex; gap: 8px; flex-wrap: wrap; }
+.addRow .catSelect { flex: 0 1 200px; }
 .addRow select { flex: 1 1 220px; min-width: 0; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px; font: inherit; font-size: 16px; }
 .addBtn {
   display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 8px 14px; border-radius: 8px;

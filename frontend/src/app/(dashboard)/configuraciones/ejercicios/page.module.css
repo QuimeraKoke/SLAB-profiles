@@ -60,3 +60,20 @@
 .previewRow, .previewErr { padding: 4px 0; border-bottom: 1px solid #f3f4f6; }
 .previewErr { background: #fef3f2; }
 .errText { color: #b42318; }
+
+/* Maestro agrupado por categoría */
+.groupTools { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 0.86rem; }
+.groupRow th { padding: 0; background: #f9fafb; border-bottom: 1px solid #e5e7eb; text-transform: none; letter-spacing: 0; }
+.groupBtn {
+  display: flex; align-items: center; gap: 6px; width: 100%; min-height: 40px; padding: 8px 12px; border: 0;
+  background: none; color: #111827; font: inherit; font-size: 0.9rem; font-weight: 700; text-align: left; cursor: pointer;
+}
+.groupBtn:disabled { cursor: default; }
+.groupBtn:focus-visible { outline: 2px solid #3538cd; outline-offset: -2px; }
+.groupCount { padding: 0 8px; border-radius: 999px; background: #e5e7eb; color: #374151; font-size: 0.74rem; font-weight: 600; }
+.areaRow th {
+  display: table-cell; padding: 12px 12px 8px; background: #fff; border-bottom: 1px solid #e5e7eb; color: #111827;
+  font-size: 0.95rem; font-weight: 800; text-transform: none; letter-spacing: 0;
+}
+.areaRow .dot { margin-right: 8px; }
+.groupRow .groupBtn { padding-left: 28px; }

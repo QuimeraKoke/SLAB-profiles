@@ -53,8 +53,8 @@ export default function AreasKinePage() {
         <div>
           <h1 className={styles.h1}><Users size={20} aria-hidden="true" /> Áreas y responsables</h1>
           <p className={styles.sub}>
-            Cada área la planifican y marcan sus responsables. Si un área no tiene responsables, la planifica
-            quien tenga acceso a su departamento. La coordinación kinésica ve y edita todas.
+            Cada área la planifican y marcan sus responsables, y sus tareas les aparecen en «Mi día». Toda área
+            activa necesita al menos un responsable. La coordinación kinésica ve y edita todas.
           </p>
         </div>
         <div className={styles.headerActions}>
@@ -65,6 +65,27 @@ export default function AreasKinePage() {
       </header>
       <KineConfigTabs />
       {error && <div className={styles.error} role="alert">{error}</div>}
+      {meta && (() => {
+        const missing = meta.areas.filter((a) => a.is_active && a.responsables.length === 0);
+        return (
+          <>
+            {missing.length > 0 && (
+              <div className={own.warn} role="status">
+                <strong>Sin responsable:</strong> {missing.map((a) => a.name).join(", ")}. Asígnales al menos uno:
+                sin responsable, sus tareas no le aparecen a nadie en «Mi día».
+              </div>
+            )}
+            <div className={meta.coordinators.length ? own.info : own.warn} role="status">
+              {meta.coordinators.length ? (
+                <><strong>Ven todas las áreas</strong> (Coordinación kinésica): {meta.coordinators.map((u) => u.name).join(", ")}.</>
+              ) : (
+                <><strong>Nadie ve todas las áreas.</strong> Da el permiso «Coordinación kinésica» a al menos una persona
+                  en Administración › Usuarios.</>
+              )}
+            </div>
+          </>
+        );
+      })()}
       {!meta ? <p className={styles.muted}>Cargando…</p> : (
         <div className={styles.tableWrap}>
           <table className={styles.table}>
@@ -89,7 +110,9 @@ export default function AreasKinePage() {
                   <td>
                     {a.responsables.length
                       ? a.responsables.map((r) => r.name).join(", ")
-                      : <span className={styles.muted}>Sin responsables · {a.department ? `quien tenga ${a.department}` : "solo coordinación"}</span>}
+                      : a.is_active
+                        ? <span className={own.missing}>Sin responsable: asigna uno</span>
+                        : <span className={styles.muted}>—</span>}
                   </td>
                 </tr>
               ))}
@@ -139,6 +162,11 @@ function AreaModal({ initial, staff, depts, onClose, onSaved }: {
       document.getElementById("area-name")?.focus();
       return;
     }
+    if (f.is_active && f.responsable_ids.length === 0) {
+      setError("Elige al menos un responsable: toda área activa necesita uno.");
+      document.getElementById("area-people")?.focus();
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -175,8 +203,10 @@ function AreaModal({ initial, staff, depts, onClose, onSaved }: {
             </label>
           ))}
         </fieldset>
-        <fieldset className={own.people}>
-          <legend>Responsables ({f.responsable_ids.length})</legend>
+        <fieldset id="area-people" tabIndex={-1} className={own.people}
+          aria-invalid={(error !== null && f.is_active && f.responsable_ids.length === 0) || undefined}
+          aria-describedby={error ? "area-error" : undefined}>
+          <legend>Responsables * ({f.responsable_ids.length})</legend>
           <input type="search" className={styles.search} placeholder="Buscar persona…" aria-label="Buscar persona"
             value={q} onChange={(e) => setQ(e.target.value)} />
           <div className={own.peopleList}>

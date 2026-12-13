@@ -96,6 +96,25 @@ class ActivityMasterTests(KineBase):
         r = c.post("/api/kine/activities", data=self.body(name="nórdico EXCÉNTRICO"), content_type="application/json")
         self.assertEqual(r.status_code, 400)
 
+    def test_category_filters_and_meta_lists_in_master_order(self):
+        c = self.client_for(self.coord)
+        for name, cat in (("Box jumps", "Pliometría"), ("Back squat", "Fuerza tren inferior"), ("Otro", "")):
+            c.post("/api/kine/activities", data=self.body(name=name, category=cat), content_type="application/json")
+        acts = c.get("/api/kine/activities?category=Pliometría").json()["activities"]
+        self.assertEqual([a["name"] for a in acts], ["Box jumps"])
+        meta = c.get("/api/kine/meta").json()
+        self.assertEqual(meta["categories"], ["Fuerza tren inferior", "Pliometría"])
+        self.assertIn("Core", meta["category_suggestions"])
+
+    def test_suggested_category(self):
+        from .categories import suggest
+        self.assertEqual(suggest("Banded triceps extensions", ["fuerza", "tren superior"], ["Gimnasio"]),
+                         "Fuerza tren superior")  # «extensions» no es TENS
+        self.assertEqual(suggest("Electroanalgesia (TENS)", [], ["Clínica"]), "Recuperación y terapia")
+        self.assertEqual(suggest("RSA (Repeated Sprint Ability)", ["velocidad"], ["Cancha"]), "Carrera y velocidad")
+        self.assertEqual(suggest("Assisted pogo jumps", ["pliometría", "activación"], ["Gimnasio"]), "Pliometría")
+        self.assertEqual(suggest("Algo", [], ["Clínica"]), "")
+
     def test_non_coordinator_reads_but_cannot_write(self):
         c = self.client_for(self.maso)
         self.assertEqual(c.get("/api/kine/activities").status_code, 200)
@@ -116,9 +135,9 @@ class ActivityMasterTests(KineBase):
     def test_import_preview_then_commit_and_upsert(self):
         c = self.client_for(self.coord)
         rows = [
-            ["Nórdico excéntrico", "Gimnasio", "series", "Isquiotibiales", "prevención, fuerza", 3, 6, None, None,
-             "peso corporal", 90],
-            ["Masaje de descarga", "Masoterapia", "tiempo", "", "", None, None, 20],
+            ["Nórdico excéntrico", "Gimnasio", "series", "", "Isquiotibiales", "prevención, fuerza", 3, 6, None,
+             None, "peso corporal", 90],
+            ["Masaje de descarga", "Masoterapia", "tiempo", "Descarga  post partido", "", "", None, None, 20],
         ]
         r = c.post("/api/kine/activities/import", data={"file": self._xlsx(rows)})
         out = r.json()
@@ -129,8 +148,11 @@ class ActivityMasterTests(KineBase):
         a = KineActivity.objects.get(name="Nórdico excéntrico")
         self.assertEqual((a.sets, a.reps, a.rest_sec, a.tags), (3, "6", 90, ["prevención", "fuerza"]))
         self.assertEqual(list(a.areas.values_list("name", flat=True)), ["Gimnasio"])
+        # Sin categoría en la planilla: la sugerida; con categoría propia: la del club.
+        self.assertEqual(a.category, "Excéntrico e isoinercial")
+        self.assertEqual(KineActivity.objects.get(name="Masaje de descarga").category, "Descarga post partido")
         # Re-importar con cambios actualiza, no duplica. El EJEMPLO no se importa.
-        rows[0][5] = 4
+        rows[0][6] = 4
         r = c.post("/api/kine/activities/import?commit=true", data={"file": self._xlsx(rows)})
         self.assertEqual((r.json()["update"], KineActivity.objects.count()), (2, 2))
         self.assertEqual(KineActivity.objects.get(name="Nórdico excéntrico").sets, 4)
@@ -189,6 +211,19 @@ class AreasAndProtocolsTests(KineBase):
         r = self.client_for(self.maso).patch(f"/api/kine/areas/{self.masoterapia.id}", data=json.dumps({
             "name": "X", "responsable_ids": []}), content_type="application/json")
         self.assertEqual(r.status_code, 403)
+
+    def test_active_area_needs_a_responsable(self):
+        c = self.client_for(self.coord)
+        body = {"name": "Gimnasio", "responsable_ids": []}
+        r = c.patch(f"/api/kine/areas/{self.gym.id}", data=json.dumps(body), content_type="application/json")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("responsable", r.json()["detail"])
+        # Desactivada, sí puede quedar sin responsable.
+        r = c.patch(f"/api/kine/areas/{self.gym.id}", data=json.dumps({**body, "is_active": False}),
+                    content_type="application/json")
+        self.assertEqual(r.status_code, 200, r.content[:300])
+        # La coordinación ve quiénes ven todas las áreas.
+        self.assertIn(self.coord.id, [u["id"] for u in c.get("/api/kine/meta").json()["coordinators"]])
 
     def test_responsable_must_belong_to_the_club(self):
         outsider = User.objects.create_user("fuera", password="x")
@@ -272,6 +307,39 @@ class WeekBase(KineBase):
 
 class WeekTests(WeekBase):
     """1.4 — la semana: días con MD, planificar (suelto y por protocolo), editar, copiar."""
+
+    def test_week_objective_and_player_plan_from_microcycle(self):
+        r = self.c.put("/api/kine/week/objective", data=json.dumps(
+            {"category_id": str(self.cat.id), "start": "2026-11-25", "text": " Semana de carga "}),
+            content_type="application/json")
+        self.assertEqual(r.status_code, 200, r.content[:300])
+        self.assertEqual(self.week(start="2026-11-30")["objective"], "")  # otra semana, vacía
+        # El plan de la semana del jugador es su microciclo (cruza la semana).
+        self.c.post("/api/kine/cycles", data=json.dumps({
+            "player_id": str(self.p1.id), "start_date": "2026-11-21", "end_date": "2026-11-25",
+            "central_objective": "Fuerza unilateral",
+            "days": [{"date": "2026-11-22", "label": "OFR 1"}, {"date": "2026-11-24", "label": "OFR 3",
+                     "load_level": "alta", "objective": "Velocidad"}]}), content_type="application/json")
+        w = self.week()
+        self.assertEqual(w["objective"], "Semana de carga")
+        self.assertEqual(w["cycles"][str(self.p1.id)]["central_objective"], "Fuerza unilateral")
+        self.assertEqual(list(w["cycle_days"][str(self.p1.id)]), ["2026-11-24"])  # el 22 es de la semana anterior
+        self.assertNotIn(str(self.p2.id), w["cycles"])
+        pw = self.c.get(f"/api/kine/player/{self.p1.id}/week?start=2026-11-23").json()
+        self.assertEqual(pw["team_objective"], "Semana de carga")
+
+    def test_my_day_shows_my_tasks_and_unassigned_of_my_areas(self):
+        from .models import KineTask
+
+        r = self.post(protocol_id=str(self.proto.id), responsable_id=self.maso.id)  # Gimnasio, de maso
+        self.assertEqual(r.status_code, 200, r.content[:300])
+        day = lambda q="": self.c.get(f"/api/kine/day?category_id={self.cat.id}&date=2026-11-24{q}").json()  # noqa: E731
+        self.assertEqual(day()["tasks"], [])  # no es mía
+        self.assertEqual(len(day("&mine=false")["tasks"]), 1)  # «ver todas»
+        KineTask.objects.update(responsable=None)
+        self.assertEqual(day()["tasks"], [])  # sin responsable, y no soy de Gimnasio
+        self.gym.responsables.add(self.coord)
+        self.assertEqual(len(day()["tasks"]), 1)  # sin responsable → a los responsables del área
 
     def test_week_days_carry_md_labels_from_matches(self):
         w = self.week()
@@ -488,3 +556,128 @@ class ComplianceTests(WeekBase):
         self.assertEqual(r["players"][0]["tasks"][0]["reason"], "No se presentó")  # el detalle viaja
         self.assertEqual({a["name"] for a in r["activities"]}, {"Nórdico", "Copenhague"})
         self.assertEqual(r["responsables"][0]["total"], 3)
+
+
+class SessionAndCycleTests(WeekBase):
+    """Hoja de sesión (etapas) y microciclo por jugador; bitácora de la lesión."""
+
+    def setUp(self):
+        super().setUp()
+        self.clinica = KineArea.objects.get(club=self.club, name="Clínica")
+        self.cancha = KineArea.objects.get(club=self.club, name="Cancha")
+
+    def stage(self, area, stage="", **kw):
+        return {"area_id": str(area.id), "stage": stage,
+                "items": [{"activity_id": str(self.nordico.id), "sets": 4, "reps": "6x6\"",
+                           "load_text": "Banda morada", "block": "A1", **kw}]}
+
+    def session_body(self, **kw):
+        return {"player_id": str(self.p1.id), "date": "2026-11-24", "objective": "Fuerza unilateral",
+                "target_rpe": 7, "stages": [self.stage(self.clinica, "post"), self.stage(self.gym),
+                                            self.stage(self.clinica, "pre")], **kw}
+
+    def test_session_stages_in_club_order_and_in_the_week(self):
+        r = self.c.post("/api/kine/sessions", data=json.dumps(self.session_body()), content_type="application/json")
+        self.assertEqual(r.status_code, 200, r.content[:300])
+        s = r.json()
+        self.assertEqual([x["stage_label"] for x in s["stages"]],
+                         ["Clínica (Pre-Sesión)", "Gimnasio", "Clínica (Post-Sesión)"])
+        it = s["stages"][1]["items"][0]
+        self.assertEqual((it["load_text"], it["block"]), ("Banda morada", "A1"))
+        week = self.c.get(f"/api/kine/week?category_id={self.cat.id}&start=2026-11-23").json()
+        self.assertEqual(len(week["tasks"]), 3)
+        self.assertTrue(all(t["session_id"] == s["id"] for t in week["tasks"]))
+
+    def test_update_keeps_done_and_other_areas(self):
+        s = self.c.post("/api/kine/sessions", data=json.dumps(self.session_body()),
+                        content_type="application/json").json()
+        gym_task = next(x for x in s["stages"] if x["area"]["id"] == str(self.gym.id))
+        self.c.post(f"/api/kine/tasks/{gym_task['id']}/record", data=json.dumps({"action": "complete"}),
+                    content_type="application/json")
+        body = self.session_body(stages=[self.stage(self.gym), self.stage(self.cancha)], target_rpe=8)
+        r = self.c.put(f"/api/kine/sessions/{s['id']}", data=json.dumps(body), content_type="application/json")
+        self.assertEqual(r.status_code, 200, r.content[:300])
+        out = r.json()
+        self.assertEqual([x["stage_label"] for x in out["stages"]], ["Gimnasio", "Cancha"])
+        self.assertEqual(out["stages"][0]["status"], "done")
+        self.assertEqual(out["target_rpe"], 8)
+
+    def test_area_staff_cannot_touch_other_areas(self):
+        maso = self.client_for(self.maso)
+        r = maso.post("/api/kine/sessions", data=json.dumps(self.session_body()), content_type="application/json")
+        self.assertEqual(r.status_code, 403)
+        s = self.c.post("/api/kine/sessions", data=json.dumps(self.session_body()),
+                        content_type="application/json").json()
+        self.assertEqual(maso.delete(f"/api/kine/sessions/{s['id']}").status_code, 403)
+        # Leer sí: quien ve al jugador ve la sesión completa.
+        self.assertEqual(len(maso.get(f"/api/kine/sessions/{s['id']}").json()["stages"]), 3)
+
+    def test_cycle_days_sessions_and_md_suggestion(self):
+        meta = self.c.get(f"/api/kine/cycles/meta?player_id={self.p1.id}&start=2026-11-24&end=2026-11-29").json()
+        self.assertEqual([d["md"] for d in meta["days"]], ["MD-4", "MD-3", "MD-2", "MD-1", "MD", "MD+1"])
+        body = {"player_id": str(self.p1.id), "start_date": "2026-11-24", "end_date": "2026-11-27",
+                "central_objective": "Aumentar fuerza", "availability": "Sin grupo",
+                "days": [{"date": "2026-11-24", "label": "OFR 1", "load_level": "moderada", "target_rpe": 5},
+                         {"date": "2026-11-25", "label": "OFR 2", "load_level": "alta", "target_rpe": 8}]}
+        r = self.c.post("/api/kine/cycles", data=json.dumps(body), content_type="application/json")
+        self.assertEqual(r.status_code, 200, r.content[:300])
+        cyc = r.json()
+        self.assertEqual((cyc["length"], cyc["rpe_avg"], cyc["active_days"]), (4, 6.5, 2))
+        self.c.post("/api/kine/sessions", data=json.dumps(self.session_body()), content_type="application/json")
+        cyc = self.c.get(f"/api/kine/cycles/{cyc['id']}").json()
+        self.assertEqual(len(cyc["days"][0]["sessions"]), 1)
+        sess = self.c.get(f"/api/kine/player/{self.p1.id}/sessions?desde=2026-11-01&hasta=2026-12-31").json()
+        full = self.c.get(f"/api/kine/sessions/{sess['sessions'][0]['id']}").json()
+        self.assertEqual((full["cycle"]["number_in_cycle"], full["cycle"]["day"]["label"]), (1, "OFR 1"))
+        bad = {**body, "days": [{"date": "2026-12-01"}]}
+        self.assertEqual(self.c.post("/api/kine/cycles", data=json.dumps(bad),
+                                     content_type="application/json").status_code, 400)
+
+    def test_injury_log_shows_sessions_cycles_and_gps(self):
+        from datetime import datetime
+
+        from django.utils import timezone as tz
+
+        from exams.models import Episode, ExamResult, ExamTemplate
+
+        lt = ExamTemplate.objects.create(name="Lesiones", slug="lesiones", department=self.maso_dept, is_episodic=True,
+                                         config_schema={"fields": [{"key": "stage", "type": "categorical",
+                                                                    "options": ["aguda"]}]},
+                                         episode_config={"stage_field": "stage", "closed_stage": "closed"})
+        ep = Episode.objects.create(player=self.p1, template=lt, stage="aguda", title="Esguince LCL G2",
+                                    started_at=tz.make_aware(datetime(2026, 11, 20, 12)))
+        gps = ExamTemplate.objects.create(name="GPS", slug="gps_sesion", department=self.maso_dept,
+                                          config_schema={"fields": []})
+        ExamResult.objects.create(player=self.p1, template=gps, recorded_at=tz.make_aware(datetime(2026, 11, 24, 11)),
+                                  result_data={"tot_dist": 3200, "hsr": 150, "max_vel": 27.5})
+        self.c.post("/api/kine/sessions", data=json.dumps(self.session_body()), content_type="application/json")
+        r = self.c.get(f"/api/kine/episode/{ep.id}/kine")
+        self.assertEqual(r.status_code, 200, r.content[:300])
+        out = r.json()
+        self.assertEqual(out["from"], "2026-11-20")
+        self.assertEqual((len(out["sessions"]), out["sessions"][0]["day"]), (1, 4))
+        self.assertEqual(out["gps"]["2026-11-24"]["tot_dist"], 3200)
+        s = self.c.get(f"/api/kine/sessions/{out['sessions'][0]['id']}").json()
+        self.assertEqual((s["injury_day"]["day"], s["injury_day"]["week"]), (4, 1))
+        self.assertEqual(s["injuries"][0]["title"], "Esguince LCL G2")
+
+
+class PlayerWeekTests(SessionAndCycleTests):
+    def test_player_week_plan_done_and_trend(self):
+        body = {"player_id": str(self.p1.id), "start_date": "2026-11-24", "end_date": "2026-11-25",
+                "days": [{"date": "2026-11-24", "label": "OFR 1", "load_level": "moderada", "target_rpe": 5}]}
+        self.c.post("/api/kine/cycles", data=json.dumps(body), content_type="application/json")
+        s = self.c.post("/api/kine/sessions", data=json.dumps(self.session_body()),
+                        content_type="application/json").json()
+        self.c.post(f"/api/kine/tasks/{s['stages'][0]['id']}/record", data=json.dumps({"action": "complete"}),
+                    content_type="application/json")
+        r = self.c.get(f"/api/kine/player/{self.p1.id}/week?start=2026-11-25")
+        self.assertEqual(r.status_code, 200, r.content[:300])
+        w = r.json()
+        self.assertEqual((w["start"], len(w["days"]), len(w["trend"])), ("2026-11-23", 7, 8))
+        tue = w["days"][1]
+        self.assertEqual((tue["plan"]["label"], len(tue["tasks"]), len(tue["sessions"])), ("OFR 1", 3, 1))
+        self.assertEqual(tue["compliance"]["done"], 1)
+        self.assertEqual(w["days"][5]["md"], "MD")
+        self.assertEqual(w["trend"][-1]["total"], 3)
+        self.assertEqual(w["total"]["done"], 1)

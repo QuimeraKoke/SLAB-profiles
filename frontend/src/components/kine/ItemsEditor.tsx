@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 
-import { type KineActivity, type ProtocolItem, defaultsFrom } from "@/lib/kinePlan";
+import { type KineActivity, type ProtocolItem, defaultsFrom, groupByCategory } from "@/lib/kinePlan";
 import styles from "./ItemsEditor.module.css";
 
 /** Lista ordenada de ejercicios con su prescripción — la misma en un
@@ -13,21 +13,30 @@ import styles from "./ItemsEditor.module.css";
 const num = (v: string) => (v === "" ? null : Number(v));
 
 export default function ItemsEditor({
-  items, onChange, activities, areaId, loadUnits, pickId = "items-pick",
+  items, onChange, activities, areaId, loadUnits, categories = [], pickId = "items-pick",
 }: {
   items: ProtocolItem[];
   onChange: (items: ProtocolItem[]) => void;
   activities: KineActivity[];
-  /** Los ejercicios de esta área aparecen primero en el selector. */
+  /** El selector muestra sólo los ejercicios de esta área. */
   areaId: string;
   loadUnits: string[];
+  /** Orden de las categorías del maestro (`meta.categories`). */
+  categories?: string[];
   pickId?: string;
 }) {
   const [pick, setPick] = useState("");
-  const options = useMemo(() => {
-    const inArea = (a: KineActivity) => a.areas.some((x) => x.id === areaId);
-    return [...activities].sort((a, b) => Number(inArea(b)) - Number(inArea(a)) || a.name.localeCompare(b.name));
-  }, [activities, areaId]);
+  const [cat, setCat] = useState("");
+  // Sólo los ejercicios del área elegida arriba (la de la tarea o etapa), por
+  // categoría. Un área sin ejercicios en el maestro muestra todos.
+  const groups = useMemo(() => {
+    const inArea = activities.filter((a) => a.areas.some((x) => x.id === areaId));
+    const list = inArea.length ? inArea : activities;
+    return groupByCategory([...list].sort((a, b) => a.name.localeCompare(b.name)), categories);
+  }, [activities, areaId, categories]);
+  // La categoría elegida deja de valer si cambia el área y ya no existe en ella.
+  const catSel = groups.some(([k]) => k === cat) ? cat : "";
+  const shown = catSel ? groups.filter(([k]) => k === catSel) : groups;
 
   const patch = (i: number, p: Partial<ProtocolItem>) => onChange(items.map((x, k) => (k === i ? { ...x, ...p } : x)));
   const move = (i: number, d: -1 | 1) => {
@@ -59,6 +68,8 @@ export default function ItemsEditor({
           </div>
           {it.kind === "series" && (
             <div className={styles.grid}>
+              <label className={styles.field}><span>Bloque</span>
+                <input value={it.block ?? ""} placeholder="A1" maxLength={8} onChange={(e) => patch(i, { block: e.target.value })} /></label>
               <label className={styles.field}><span>Series</span>
                 <input type="number" min={0} inputMode="numeric" value={it.sets ?? ""} onChange={(e) => patch(i, { sets: num(e.target.value) })} /></label>
               <label className={styles.field}><span>Reps</span>
@@ -70,6 +81,8 @@ export default function ItemsEditor({
                   <option value="">—</option>
                   {loadUnits.map((u) => <option key={u} value={u}>{u}</option>)}
                 </select></label>
+              <label className={styles.field}><span>Carga (texto)</span>
+                <input value={it.load_text ?? ""} placeholder="Banda morada" maxLength={60} onChange={(e) => patch(i, { load_text: e.target.value })} /></label>
               <label className={styles.field}><span>Descanso (s)</span>
                 <input type="number" min={0} inputMode="numeric" value={it.rest_sec ?? ""} onChange={(e) => patch(i, { rest_sec: num(e.target.value) })} /></label>
             </div>
@@ -85,12 +98,23 @@ export default function ItemsEditor({
         </div>
       ))}
       <div className={styles.addRow}>
+        {groups.length > 1 && (
+          <select aria-label="Categoría del ejercicio" className={styles.catSelect} value={catSel}
+            onChange={(e) => { setCat(e.target.value); setPick(""); }}>
+            <option value="">Todas las categorías</option>
+            {groups.map(([k, list]) => <option key={k} value={k}>{k} ({list.length})</option>)}
+          </select>
+        )}
         <select id={pickId} aria-label="Agregar ejercicio" value={pick} onChange={(e) => setPick(e.target.value)}>
           <option value="">— Elegir ejercicio del maestro —</option>
-          {options.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}{a.areas.some((x) => x.id === areaId) ? "" : ` (${a.areas.map((x) => x.name).join(", ")})`}
-            </option>
+          {shown.map(([k, list]) => (
+            <optgroup key={k} label={k}>
+              {list.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}{a.areas.some((x) => x.id === areaId) ? "" : ` (${a.areas.map((x) => x.name).join(", ")})`}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
         <button type="button" className={styles.addBtn} disabled={!pick} onClick={add}>

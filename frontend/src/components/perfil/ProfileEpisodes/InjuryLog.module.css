@@ -462,3 +462,11 @@
 @media (max-width: 640px) {
   .viewerPdf { width: 100%; }
 }
+
+/* Planificación kinésica y GPS en la bitácora (por fechas). */
+.kineBody { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 0.86rem; }
+.kineHead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kineRow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: #374151; }
+.kineLink { font-weight: 600; color: #3538cd; text-decoration: none; }
+.kineLink:hover { text-decoration: underline; }
+.kineText { margin: 0; color: #374151; white-space: pre-wrap; }

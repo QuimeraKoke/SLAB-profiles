@@ -88,3 +88,6 @@
   outline: 2px solid #6366f1;
   outline-offset: 1px;
 }
+
+/* Un aviso no debe salir en un PDF («Descargar PDF» = imprimir). */
+@media print { .viewport { display: none !important; } }

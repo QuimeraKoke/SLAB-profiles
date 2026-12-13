@@ -3,7 +3,7 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight, Copy, Dumbbell, Layers, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, Dumbbell, Layers, Plus, Printer } from "lucide-react";
 
 import { ApiError } from "@/lib/api";
 import { useCategoryContext } from "@/context/CategoryContext";
@@ -14,20 +14,27 @@ import RecordCard from "@/components/kine/RecordCard";
 import TaskModal from "@/components/kine/TaskModal";
 import ComplianceView from "@/components/kine/ComplianceView";
 import PlayerFlags from "@/components/kine/PlayerFlags";
+import PlayerWeekModal from "@/components/kine/PlayerWeekModal";
+import { DayPauta, WeekSheet, stageGroups } from "@/components/kine/WeekPrint";
+import CycleForm from "@/components/kine/CycleForm";
 import {
   type KineActivity,
+  type KineCycleFull,
   type KineMeta,
   type KineProtocol,
   type KineTask,
   type KineWeekData,
   type TaskStatus,
+  LOAD_COLORS,
   copyWeek,
   createTasks,
+  fetchCycle,
   fetchDay,
   fetchActivities,
   fetchKineMeta,
   fetchProtocols,
   fetchWeek,
+  saveWeekObjective,
 } from "@/lib/kinePlan";
 import styles from "./page.module.css";
 
@@ -97,6 +104,21 @@ function SemanaInner() {
   const [editing, setEditing] = useState<Editing | null>(null);
   const [applyOpen, setApplyOpen] = useState(false);
   const [query, setQuery] = useState("");
+  // Objetivo de la semana de la categoría (encabezado) y plan de la semana de
+  // un jugador (su microciclo) en edición.
+  const [teamObjOpen, setTeamObjOpen] = useState(false);
+  const [planEditing, setPlanEditing] = useState<{ playerId: string; cycleId: string | null } | null>(null);
+  // «Descargar PDF»: qué documento se imprime (la semana o la pauta de un día).
+  const [printing, setPrinting] = useState<
+    { kind: "week" } | { kind: "day"; date: string; week?: KineWeekData; tasks?: KineTask[]; title?: string } | null
+  >(null);
+  useEffect(() => {
+    if (!printing) return;
+    const done = () => setPrinting(null);
+    window.addEventListener("afterprint", done);
+    const t = setTimeout(() => window.print(), 50);
+    return () => { clearTimeout(t); window.removeEventListener("afterprint", done); };
+  }, [printing]);
 
   useEffect(() => {
     fetchKineMeta().then(setMeta).catch((e) => setError(e instanceof ApiError ? e.message : "No se pudo cargar."));
@@ -161,13 +183,58 @@ function SemanaInner() {
     }
   };
 
-  if (catLoading) return <div className={styles.page}><p className={styles.muted}>Cargando…</p></div>;
-  if (!categoryId) return <div className={styles.page}><p className={styles.muted}>Elige una categoría arriba.</p></div>;
+  // Clic en el nombre de un jugador → su semana (modal). En la URL: jugador y
+  // jsem (la semana del modal, que se mueve sola sin tocar la grilla).
+  const jugador = sp.get("jugador") ?? "";
+  const playerModal = jugador ? (
+    <PlayerWeekModal playerId={jugador} start={sp.get("jsem") ?? ""}
+      onWeek={(w) => setUrl({ jsem: w })} onClose={() => setUrl({ jugador: "", jsem: "" })} />
+  ) : null;
+  const openPlayer = (id: string) => setUrl({ jugador: id, jsem: week?.start ?? "" });
+
+  if (catLoading) return <div className={styles.page}><p className={styles.muted}>Cargando…</p>{playerModal}</div>;
+  if (!categoryId) return <div className={styles.page}><p className={styles.muted}>Elige una categoría arriba.</p>{playerModal}</div>;
+
+  const dayTasks = (date: string) =>
+    players.flatMap((p) => tasksBy.get(`${p.id}|${date}`) ?? []);
+  const printDay = (date: string) => setPrinting({ kind: "day", date });
+
+  // Celda «Plan semana»: el objetivo del microciclo del jugador (tooltip =
+  // detalle). Clic → el modal con todo el plan de la semana.
+  const renderPlan = (playerId: string) => {
+    const c = week?.cycles[playerId];
+    if (!c) {
+      return canPlan ? (
+        <button type="button" className={styles.objAdd} onClick={() => setPlanEditing({ playerId, cycleId: null })}
+          aria-label="Agregar plan de la semana"><Plus size={12} aria-hidden="true" /> Plan</button>
+      ) : <span className={styles.muted}>—</span>;
+    }
+    const head = [c.title || "Plan de la semana", `${c.start_date.slice(8, 10)}/${c.start_date.slice(5, 7)}–${c.end_date.slice(8, 10)}/${c.end_date.slice(5, 7)}`, c.phase]
+      .filter(Boolean).join(" · ");
+    const tip = c.central_objective ? `${head}\n\n${c.central_objective}` : head;
+    const text = c.central_objective || head;
+    return canPlan ? (
+      <button type="button" className={styles.objText} title={tip}
+        onClick={() => setPlanEditing({ playerId, cycleId: c.id })}>{text}</button>
+    ) : <Link href={`/planificacion-kine/microciclo/${c.id}`} className={styles.objText} title={tip}>{text}</Link>;
+  };
 
   const renderCell = (playerId: string, date: string) => {
     const list = tasksBy.get(`${playerId}|${date}`) ?? [];
+    const plan = week?.cycle_days[playerId]?.[date];
+    const cyc = week?.cycles[playerId];
+    const planTip = plan ? [plan.label, plan.location, plan.target_rpe != null ? `RPE ${plan.target_rpe}` : ""]
+      .filter(Boolean).join(" · ") + (plan.objective ? `\n\n${plan.objective}` : "") : "";
     return (
       <div className={styles.cell}>
+        {plan && cyc && (
+          <button type="button" className={styles.dayPlan} title={planTip}
+            style={{ borderLeftColor: LOAD_COLORS[plan.load_level] ?? "#94a3b8" }}
+            onClick={() => (canPlan ? setPlanEditing({ playerId, cycleId: cyc.id }) : router.push(`/planificacion-kine/microciclo/${cyc.id}`))}>
+            <span className={styles.dayPlanLabel}>{plan.label || "Plan"}</span>
+            {plan.objective && <span className={styles.dayPlanText}>{plan.objective}</span>}
+          </button>
+        )}
         {list.map((t) => {
           const can = editable.has(t.area.id);
           const st = STATUS[t.status];
@@ -191,20 +258,25 @@ function SemanaInner() {
   };
 
   return (
-    <div className={styles.page}>
+    <div className={printing ? `${styles.page} ${styles.printingPage}` : styles.page}>
       <header className={styles.header}>
         <div>
           <h1 className={styles.h1}><Dumbbell size={20} aria-hidden="true" /> Planificación kinésica</h1>
           <p className={styles.sub}>{categoryName} · cada área planifica lo suyo para la semana.</p>
         </div>
-        {canPlan && vista === "semana" && (
+        {vista === "semana" && week && (
           <div className={styles.headerActions}>
+            <button type="button" className={styles.secondaryBtn} onClick={() => setPrinting({ kind: "week" })}>
+              <Printer size={15} aria-hidden="true" /> Descargar semana
+            </button>
+            {canPlan && <>
             <button type="button" className={styles.secondaryBtn} onClick={onCopy}>
               <Copy size={15} aria-hidden="true" /> Copiar semana anterior
             </button>
             <button type="button" className={styles.primaryBtn} onClick={() => setApplyOpen(true)}>
               <Layers size={15} aria-hidden="true" /> Aplicar protocolo
             </button>
+            </>}
           </div>
         )}
       </header>
@@ -213,7 +285,7 @@ function SemanaInner() {
         <button type="button" role="tab" aria-selected={vista === "semana"}
           className={vista === "semana" ? styles.viewOn : styles.view} onClick={() => setUrl({ vista: "" })}>Semana</button>
         <button type="button" role="tab" aria-selected={vista === "hoy"}
-          className={vista === "hoy" ? styles.viewOn : styles.view} onClick={() => setUrl({ vista: "hoy" })}>Registrar el día</button>
+          className={vista === "hoy" ? styles.viewOn : styles.view} onClick={() => setUrl({ vista: "hoy" })}>Mi día</button>
         <button type="button" role="tab" aria-selected={vista === "cumplimiento"}
           className={vista === "cumplimiento" ? styles.viewOn : styles.view} onClick={() => setUrl({ vista: "cumplimiento" })}>Cumplimiento</button>
       </div>
@@ -224,7 +296,9 @@ function SemanaInner() {
           areas={(meta?.areas ?? []).filter((a) => a.is_active)} onArea={(id) => setUrl({ area: id })} />
       ) : vista === "hoy" ? (
         <DayView categoryId={categoryId} date={sp.get("fecha") ?? ""} areaFilter={areaFilter}
-          onDate={(d) => setUrl({ fecha: d })} />
+          onDate={(d) => setUrl({ fecha: d })} all={sp.get("todas") === "1"}
+          onAll={(v) => setUrl({ todas: v ? "1" : "" })} canSeeAll={meta?.can_coordinate ?? false}
+          onPrint={(w, d, tasks) => setPrinting({ kind: "day", date: d, week: w, tasks, title: "Mi día" })} />
       ) : (
       <>
       <div className={styles.toolbar}>
@@ -296,11 +370,33 @@ function SemanaInner() {
               <thead>
                 <tr>
                   <th scope="col" className={styles.playerCol}>Jugador</th>
+                  <th scope="col" className={styles.objCol}>
+                    <div>Plan semana</div>
+                    {week.objective ? (
+                      canPlan ? (
+                        <button type="button" className={styles.objTeam} title={week.objective}
+                          onClick={() => setTeamObjOpen(true)}>{week.objective}</button>
+                      ) : <span className={styles.objTeam} title={week.objective}>{week.objective}</span>
+                    ) : canPlan && (
+                      <button type="button" className={styles.objAdd} onClick={() => setTeamObjOpen(true)}>
+                        <Plus size={12} aria-hidden="true" /> General
+                      </button>
+                    )}
+                  </th>
                   {week.days.map((d, i) => (
                     <th key={d.date} scope="col" className={d.is_today ? styles.todayCol : undefined}>
                       <div className={styles.dayHead}>
                         <span>{DOW[i]} {fmtDay(d.date)}</span>
-                        {d.md && <span className={d.md === "MD" ? styles.mdMatch : styles.md}>{d.md}</span>}
+                        <span className={styles.dayHeadRight}>
+                          {d.md && <span className={d.md === "MD" ? styles.mdMatch : styles.md}>{d.md}</span>}
+                          {dayTasks(d.date).length > 0 && (
+                            <button type="button" className={styles.printDay} onClick={() => printDay(d.date)}
+                              title={`Descargar pauta del ${DOW[i]} ${fmtDay(d.date)} (PDF)`}
+                              aria-label={`Descargar pauta del ${DOW[i]} ${fmtDay(d.date)}`}>
+                              <Printer size={13} aria-hidden="true" />
+                            </button>
+                          )}
+                        </span>
                       </div>
                       {d.match && <div className={styles.match} title={d.match}>{d.match}</div>}
                     </th>
@@ -311,10 +407,12 @@ function SemanaInner() {
                 {players.map((p) => (
                   <tr key={p.id}>
                     <th scope="row" className={styles.playerCol}>
-                      <span className={styles.playerName}>{p.name}</span>
+                      <button type="button" className={styles.playerBtn} onClick={() => openPlayer(p.id)}
+                        aria-label={`Ver la semana de ${p.name}`}>{p.name}</button>
                       {p.position && <span className={styles.playerPos}>{p.position}</span>}
                       <PlayerFlags flag={week.flags[p.id]} playerId={p.id} />
                     </th>
+                    <td className={styles.objCol}>{renderPlan(p.id)}</td>
                     {week.days.map((d) => (
                       <td key={d.date} className={d.is_today ? styles.todayCol : undefined}>{renderCell(p.id, d.date)}</td>
                     ))}
@@ -339,14 +437,22 @@ function SemanaInner() {
             {week.days.find((d) => d.date === dia)?.match && (
               <p className={styles.match}>{week.days.find((d) => d.date === dia)?.match}</p>
             )}
+            {week.objective && <p className={styles.objMobile}><strong>Objetivo de la semana:</strong> {week.objective}</p>}
+            {dia && dayTasks(dia).length > 0 && (
+              <button type="button" className={styles.secondaryBtn} onClick={() => printDay(dia)}>
+                <Printer size={15} aria-hidden="true" /> Descargar pauta del día
+              </button>
+            )}
             <ul className={styles.cards}>
               {players.map((p) => (
                 <li key={p.id} className={styles.card}>
                   <div className={styles.cardHead}>
-                    <span className={styles.playerName}>{p.name}</span>
+                    <button type="button" className={styles.playerBtn} onClick={() => openPlayer(p.id)}
+                      aria-label={`Ver la semana de ${p.name}`}>{p.name}</button>
                     {p.position && <span className={styles.playerPos}>{p.position}</span>}
                   </div>
                   <PlayerFlags flag={week.flags[p.id]} playerId={p.id} detail />
+                  <div className={styles.objMobileRow}>{renderPlan(p.id)}</div>
                   {renderCell(p.id, dia)}
                 </li>
               ))}
@@ -389,7 +495,107 @@ function SemanaInner() {
           onSaved={(msg) => { toast.success(msg); setApplyOpen(false); setReload((n) => n + 1); }}
         />
       )}
+      {teamObjOpen && week && categoryId && (
+        <ObjectiveModal
+          title={`Objetivo de la semana · ${week.category.name}`}
+          initial={week.objective}
+          onClose={() => setTeamObjOpen(false)}
+          onSave={async (text) => {
+            await saveWeekObjective({ category_id: categoryId, start: week.start, text });
+            toast.success(text ? "Objetivo guardado." : "Objetivo borrado.");
+            setTeamObjOpen(false);
+            setReload((n) => n + 1);
+          }}
+        />
+      )}
+      {planEditing && week && (
+        <PlanModal
+          playerName={week.players.find((p) => p.id === planEditing.playerId)?.name ?? ""}
+          playerId={planEditing.playerId}
+          cycleId={planEditing.cycleId}
+          weekStart={week.start}
+          onClose={() => setPlanEditing(null)}
+          onSaved={() => { setPlanEditing(null); setReload((n) => n + 1); }}
+        />
+      )}
+      {printing && (printing.kind === "day" ? (printing.week ?? week) : week) && (
+        <div className={styles.printDoc}>
+          {printing.kind === "week"
+            ? <WeekSheet week={week!} tasksBy={tasksBy} players={players} />
+            : <DayPauta week={(printing.week ?? week)!} date={printing.date} title={printing.title}
+                tasks={printing.tasks ?? dayTasks(printing.date)} />}
+        </div>
+      )}
+      {playerModal}
     </div>
+  );
+}
+
+/** «Plan semana» de un jugador: el formulario del microciclo en un modal.
+ *  Nuevo = la semana visible (lunes a domingo); se puede acortar. */
+function PlanModal({ playerName, playerId, cycleId, weekStart, onClose, onSaved }: {
+  playerName: string; playerId: string; cycleId: string | null; weekStart: string;
+  onClose: () => void; onSaved: () => void;
+}) {
+  const [cycle, setCycle] = useState<KineCycleFull | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!cycleId) return;
+    let cancelled = false;
+    fetchCycle(cycleId).then((c) => { if (!cancelled) setCycle(c); })
+      .catch((e) => { if (!cancelled) setError(e instanceof ApiError ? e.message : "No se pudo cargar el plan."); });
+    return () => { cancelled = true; };
+  }, [cycleId]);
+  return (
+    <Modal open title={`Plan de la semana · ${playerName}`} onClose={onClose} fullScreenOnMobile>
+      {cycleId && (
+        <p className={styles.muted}>
+          <Link href={`/planificacion-kine/microciclo/${cycleId}`}>Ver la hoja (y descargar PDF) →</Link>
+        </p>
+      )}
+      {error ? <div className={styles.error} role="alert">{error}</div>
+        : cycleId && !cycle ? <p className={styles.muted}>Cargando…</p>
+          : <CycleForm inModal playerId={playerId} cycle={cycle} start={weekStart} end={addDays(weekStart, 6)}
+              onSaved={onSaved} onCancel={onClose} />}
+    </Modal>
+  );
+}
+
+function ObjectiveModal({ title, initial, onClose, onSave }: {
+  title: string; initial: string; onClose: () => void; onSave: (text: string) => Promise<void>;
+}) {
+  const [text, setText] = useState(initial);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      await onSave(text.trim());
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo guardar.");
+      setSaving(false);
+    }
+  };
+  return (
+    <Modal open title={title} onClose={onClose} fullScreenOnMobile>
+      <form className={styles.form} onSubmit={submit}>
+        {error && <div id="obj-error" className={styles.error} role="alert">{error}</div>}
+        <label className={styles.field}><span>Objetivo</span>
+          <textarea rows={4} maxLength={500} value={text} autoFocus
+            placeholder="Ej.: fuerza excéntrica de isquios y progresión de carrera a HSR"
+            aria-invalid={error ? true : undefined} aria-describedby={error ? "obj-error" : undefined}
+            onChange={(e) => setText(e.target.value)} /></label>
+        <div className={styles.actions}>
+          {initial && (
+            <button type="button" className={styles.secondaryBtn} disabled={saving} onClick={() => setText("")}>Vaciar</button>
+          )}
+          <button type="button" className={styles.secondaryBtn} onClick={onClose}>Cancelar</button>
+          <button type="submit" className={styles.primaryBtn} disabled={saving}>{saving ? "Guardando…" : "Guardar"}</button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
@@ -486,53 +692,103 @@ function ApplyModal({ week, protocols, categoryId, defaultDay, onClose, onSaved 
   );
 }
 
-/** "Registrar el día": las tareas de un día en MIS áreas, una tarjeta por
- *  tarea, para marcar en el gimnasio o la camilla desde el celular. */
-function DayView({ categoryId, date, areaFilter, onDate }: {
+/** «Mi día»: lo que me toca hoy (o el día elegido) y con qué jugadores, en
+ *  el orden de la sesión, para registrarlo ahí mismo. «Todas» muestra lo de
+ *  todas mis áreas (la coordinación: todo el día). */
+function DayView({ categoryId, date, areaFilter, onDate, all, onAll, canSeeAll, onPrint }: {
   categoryId: string; date: string; areaFilter: string; onDate: (d: string) => void;
+  all: boolean; onAll: (v: boolean) => void; canSeeAll: boolean;
+  onPrint: (week: KineWeekData, date: string, tasks: KineTask[]) => void;
 }) {
   const { toast } = useToast();
   const [data, setData] = useState<Awaited<ReturnType<typeof fetchDay>> | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [printBusy, setPrintBusy] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    fetchDay(categoryId, date)
+    fetchDay(categoryId, date, !all)
       .then((d) => { if (!cancelled) { setData(d); setError(null); } })
       .catch((e) => { if (!cancelled) setError(e instanceof ApiError ? e.message : "No se pudo cargar el día."); });
     return () => { cancelled = true; };
-  }, [categoryId, date]);
+  }, [categoryId, date, all]);
 
   const day = data?.date ?? date;
   const tasks = (data?.tasks ?? []).filter((t) => !areaFilter || t.area.id === areaFilter);
   const pending = tasks.filter((t) => t.status === "planned").length;
+  const players = [...new Map(tasks.map((t) => [t.player_id, t.player_name])).entries()]
+    .sort((a, b) => a[1].localeCompare(b[1]));
+  const groups = stageGroups(tasks);
+
+  const print = async () => {
+    if (!day) return;
+    setPrintBusy(true);
+    try {
+      onPrint(await fetchWeek(categoryId, day), day, tasks);
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : "No se pudo preparar el PDF.");
+    } finally {
+      setPrintBusy(false);
+    }
+  };
 
   return (
     <div className={styles.dayView}>
-      <div className={styles.weekNav}>
-        <button type="button" aria-label="Día anterior" onClick={() => day && onDate(addDays(day, -1))}><ChevronLeft size={16} /></button>
-        <span className={styles.weekLabel}>
-          {day ? parse(day).toLocaleDateString("es-CL", { weekday: "long", day: "numeric", month: "long" }) : "…"}
-        </span>
-        <button type="button" aria-label="Día siguiente" onClick={() => day && onDate(addDays(day, 1))}><ChevronRight size={16} /></button>
-        {date && <button type="button" className={styles.todayBtn} onClick={() => onDate("")}>Hoy</button>}
+      <div className={styles.toolbar}>
+        <div className={styles.weekNav}>
+          <button type="button" aria-label="Día anterior" onClick={() => day && onDate(addDays(day, -1))}><ChevronLeft size={16} /></button>
+          <span className={styles.weekLabel}>
+            {day ? parse(day).toLocaleDateString("es-CL", { weekday: "long", day: "numeric", month: "long" }) : "…"}
+          </span>
+          <button type="button" aria-label="Día siguiente" onClick={() => day && onDate(addDays(day, 1))}><ChevronRight size={16} /></button>
+          {date && <button type="button" className={styles.todayBtn} onClick={() => onDate("")}>Hoy</button>}
+        </div>
+        <div className={styles.segmented} role="group" aria-label="Qué tareas ver">
+          <button type="button" aria-pressed={!all} className={!all ? styles.segOn : styles.seg} onClick={() => onAll(false)}>Mis tareas</button>
+          <button type="button" aria-pressed={all} className={all ? styles.segOn : styles.seg} onClick={() => onAll(true)}>
+            {canSeeAll ? "Todo el día" : "Todas mis áreas"}
+          </button>
+        </div>
+        {tasks.length > 0 && (
+          <button type="button" className={styles.secondaryBtn} onClick={print} disabled={printBusy}>
+            <Printer size={15} aria-hidden="true" /> {printBusy ? "Preparando…" : "Descargar PDF"}
+          </button>
+        )}
       </div>
       {error && <div className={styles.error} role="alert">{error}</div>}
       {!data ? <p className={styles.muted}>Cargando…</p> : tasks.length === 0 ? (
-        <p className={styles.muted}>No tienes tareas planificadas para este día.</p>
+        <p className={styles.muted}>
+          {all ? "No hay tareas planificadas para este día." : "No tienes tareas asignadas para este día."}
+        </p>
       ) : (
         <>
-          <p className={styles.muted}>{tasks.length} tareas · {pending} sin registrar</p>
-          <div className={styles.recordList}>
-            {tasks.map((t) => (
-              <RecordCard key={`${t.id}-${t.status}-${t.progress}`} task={t} reasons={data.reasons} playerName={t.player_name}
-                flags={<PlayerFlags flag={data.flags[t.player_id]} playerId={t.player_id} detail />}
-                onChange={(nt, msg) => {
-                  toast.success(msg);
-                  setData((d) => d && { ...d, tasks: d.tasks.map((x) => (x.id === nt.id ? { ...nt, player_name: x.player_name } : x)) });
-                }} />
-            ))}
+          <div className={styles.daySummary}>
+            <p>
+              <strong>{tasks.length} {tasks.length === 1 ? "tarea" : "tareas"}</strong> con{" "}
+              <strong>{players.length} {players.length === 1 ? "jugador" : "jugadores"}</strong>
+              {pending > 0 ? ` · ${pending} sin registrar` : " · todo registrado"}
+            </p>
+            <ul className={styles.dayPlayers}>
+              {players.map(([id, name]) => (
+                <li key={id}>{name}<PlayerFlags flag={data.flags[id]} playerId={id} /></li>
+              ))}
+            </ul>
           </div>
+          {groups.map(([label, color, list]) => (
+            <section key={label} className={styles.dayStage}>
+              <h3 style={{ borderLeftColor: color }}>{label} <span className={styles.muted}>· {list.length}</span></h3>
+              <div className={styles.recordList}>
+                {[...list].sort((a, b) => a.player_name.localeCompare(b.player_name)).map((t) => (
+                  <RecordCard key={`${t.id}-${t.status}-${t.progress}`} task={t} reasons={data.reasons} playerName={t.player_name}
+                    flags={<PlayerFlags flag={data.flags[t.player_id]} playerId={t.player_id} detail />}
+                    onChange={(nt, msg) => {
+                      toast.success(msg);
+                      setData((d) => d && { ...d, tasks: d.tasks.map((x) => (x.id === nt.id ? { ...nt, player_name: x.player_name } : x)) });
+                    }} />
+                ))}
+              </div>
+            </section>
+          ))}
         </>
       )}
     </div>

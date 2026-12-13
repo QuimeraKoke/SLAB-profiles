@@ -29,7 +29,9 @@ MODEL_LABEL = {
     "core.StaffMembership": "Accesos de usuario", "auth.User": "Usuario", "core.Club": "Club",
     "kine_plan.KineTask": "Planificación kinésica", "kine_plan.KineTaskItem": "Ejercicio planificado",
     "kine_plan.KineActivity": "Maestro de ejercicios", "kine_plan.KineProtocol": "Protocolo kinésico",
-    "kine_plan.KineArea": "Área kinésica",
+    "kine_plan.KineArea": "Área kinésica", "kine_plan.KineSession": "Sesión kinésica",
+    "kine_plan.KineCycle": "Microciclo kinésico", "kine_plan.KineCycleDay": "Microciclo kinésico",
+    "kine_plan.KineWeek": "Objetivo semana kinésica",
 }
 ACTION_LABEL = dict(ChangeEvent.ACTIONS)
 

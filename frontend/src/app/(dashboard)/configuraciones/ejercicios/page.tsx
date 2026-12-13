@@ -2,7 +2,7 @@
 
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Download, Dumbbell, Plus, Upload } from "lucide-react";
+import { ChevronDown, ChevronRight, Download, Dumbbell, Plus, Upload } from "lucide-react";
 
 import { ApiError } from "@/lib/api";
 import Modal from "@/components/ui/Modal/Modal";
@@ -16,6 +16,7 @@ import {
   downloadActivitiesTemplate,
   fetchActivities,
   fetchKineMeta,
+  groupByCategory,
   importActivities,
   prescriptionLabel,
   saveActivity,
@@ -30,8 +31,8 @@ const KIND_LABEL: Record<string, string> = { series: "Series", tiempo: "Tiempo",
 
 function blank(): KineActivityIn {
   return {
-    name: "", area_ids: [], kind: "series", region: "", tags: [], sets: null, reps: "", duration_min: null,
-    load: null, load_unit: "", rest_sec: null, equipment: "", instructions: "", media_url: "", easier: "",
+    name: "", area_ids: [], kind: "series", category: "", region: "", tags: [], sets: null, reps: "", duration_min: null,
+    load: null, load_unit: "", load_text: "", rest_sec: null, equipment: "", instructions: "", media_url: "", easier: "",
     harder: "", notes: "", is_active: true,
   };
 }
@@ -44,6 +45,7 @@ function MaestroInner() {
   const q = sp.get("q") ?? "";
   const area = sp.get("area") ?? "";
   const kind = sp.get("tipo") ?? "";
+  const category = sp.get("categoria") ?? "";
   const inactive = sp.get("inactivos") === "1";
 
   const setUrl = useCallback((patch: Record<string, string>) => {
@@ -59,6 +61,29 @@ function MaestroInner() {
   const [importOpen, setImportOpen] = useState(false);
   const [search, setSearch] = useState(q);
   const [reload, setReload] = useState(0);
+  // Grupos abiertos (estado de vista, no filtro). Con búsqueda o filtros se
+  // abren todos: lo que queda ya es corto.
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const filtered = Boolean(q || area || kind || category);
+  // Área › Categoría: cada área (en su orden) con sus ejercicios por categoría.
+  // Un ejercicio de dos áreas aparece en ambas.
+  const sections = useMemo(() => {
+    if (!items || !meta) return [];
+    return meta.areas
+      .map((ar) => {
+        const list = items.filter((a) => a.areas.some((x) => x.id === ar.id));
+        return { area: ar, count: list.length, groups: groupByCategory(list, meta.categories) };
+      })
+      .filter((s) => s.count > 0);
+  }, [items, meta]);
+  const allKeys = useMemo(() => sections.flatMap((s) => s.groups.map(([c]) => `${s.area.id}|${c}`)), [sections]);
+  const allOpen = allKeys.length > 0 && allKeys.every((k) => open.has(k));
+  const isOpen = (k: string) => filtered || allKeys.length === 1 || open.has(k);
+  const toggle = (k: string) => setOpen((s) => {
+    const n = new Set(s);
+    if (n.has(k)) n.delete(k); else n.add(k);
+    return n;
+  });
 
   useEffect(() => {
     fetchKineMeta().then(setMeta).catch((e) => setError(e instanceof ApiError ? e.message : "No se pudo cargar."));
@@ -66,11 +91,11 @@ function MaestroInner() {
 
   useEffect(() => {
     let cancelled = false;
-    fetchActivities({ q, area, kind, includeInactive: inactive })
+    fetchActivities({ q, area, kind, category, includeInactive: inactive })
       .then((r) => { if (!cancelled) setItems(r.activities); })
       .catch((e) => { if (!cancelled) setError(e instanceof ApiError ? e.message : "No se pudo cargar."); });
     return () => { cancelled = true; };
-  }, [q, area, kind, inactive, reload]);
+  }, [q, area, kind, category, inactive, reload]);
 
   // Búsqueda: escribe libre y se aplica a la URL con una pequeña pausa.
   useEffect(() => {
@@ -115,6 +140,10 @@ function MaestroInner() {
           <option value="">Todas las áreas</option>
           {meta?.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
         </select>
+        <select aria-label="Categoría" value={category} onChange={(e) => setUrl({ categoria: e.target.value })}>
+          <option value="">Todas las categorías</option>
+          {meta?.categories.map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
         <select aria-label="Tipo" value={kind} onChange={(e) => setUrl({ tipo: e.target.value })}>
           <option value="">Todos los tipos</option>
           {meta?.kinds.map((k) => <option key={k.value} value={k.value}>{KIND_LABEL[k.value]}</option>)}
@@ -130,11 +159,21 @@ function MaestroInner() {
         <p className={styles.muted}>Cargando…</p>
       ) : items.length === 0 ? (
         <div className={styles.empty}>
-          {q || area || kind ? "Ningún ejercicio coincide con los filtros." : (
+          {filtered ? "Ningún ejercicio coincide con los filtros." : (
             <>Todavía no hay ejercicios. {canEdit && "Agrégalos uno a uno con «Nuevo» o en bloque con «Importar» (descarga primero la plantilla)."}</>
           )}
         </div>
       ) : (
+        <>
+        {!filtered && allKeys.length > 1 && (
+          <div className={styles.groupTools}>
+            <span className={styles.muted}>{items.length} ejercicios · {sections.length} áreas</span>
+            <button type="button" className={styles.linkBtn}
+              onClick={() => setOpen(allOpen ? new Set() : new Set(allKeys))}>
+              {allOpen ? "Contraer todas" : "Expandir todas"}
+            </button>
+          </div>
+        )}
         <div className={styles.tableWrap}>
           <table className={styles.table}>
             <thead>
@@ -146,8 +185,30 @@ function MaestroInner() {
                 <th scope="col">Región</th>
               </tr>
             </thead>
+            {sections.map(({ area: ar, count, groups }) => (
+            <React.Fragment key={ar.id}>
             <tbody>
-              {items.map((a) => (
+              <tr className={styles.areaRow}>
+                <th colSpan={5} scope="rowgroup">
+                  <span className={styles.dot} style={{ background: ar.color }} aria-hidden="true" />
+                  {ar.name} <span className={styles.groupCount}>{count}</span>
+                </th>
+              </tr>
+            </tbody>
+            {groups.map(([cat, list]) => {
+              const key = `${ar.id}|${cat}`;
+              return (
+            <tbody key={key}>
+              <tr className={styles.groupRow}>
+                <th colSpan={5} scope="rowgroup">
+                  <button type="button" className={styles.groupBtn} aria-expanded={isOpen(key)} onClick={() => toggle(key)}
+                    disabled={filtered || allKeys.length === 1}>
+                    {isOpen(key) ? <ChevronDown size={15} aria-hidden="true" /> : <ChevronRight size={15} aria-hidden="true" />}
+                    {cat} <span className={styles.groupCount}>{list.length}</span>
+                  </button>
+                </th>
+              </tr>
+              {isOpen(key) && list.map((a) => (
                 <tr key={a.id} className={a.is_active ? undefined : styles.inactiveRow}>
                   <td>
                     {canEdit ? (
@@ -169,8 +230,13 @@ function MaestroInner() {
                 </tr>
               ))}
             </tbody>
+              );
+            })}
+            </React.Fragment>
+            ))}
           </table>
         </div>
+        </>
       )}
 
       {editing && meta && (
@@ -256,6 +322,14 @@ function ActivityModal({ meta, initial, onClose, onSaved }: {
             </select>
           </label>
           <label className={styles.field}>
+            <span>Categoría</span>
+            <input value={f.category} list="act-categories" maxLength={60} placeholder="Elige o escribe una"
+              onChange={(e) => set("category", e.target.value)} />
+            <datalist id="act-categories">
+              {[...new Set([...meta.categories, ...meta.category_suggestions])].map((c) => <option key={c} value={c} />)}
+            </datalist>
+          </label>
+          <label className={styles.field}>
             <span>Región / grupo muscular</span>
             <input value={f.region} onChange={(e) => set("region", e.target.value)} />
           </label>
@@ -274,6 +348,9 @@ function ActivityModal({ meta, initial, onClose, onSaved }: {
                 <option value="">—</option>
                 {meta.load_units.map((u) => <option key={u} value={u}>{u}</option>)}
               </select></label>
+            <label className={styles.field}><span>Carga en texto</span>
+              <input value={f.load_text} placeholder="Banda morada, 40-50-60" maxLength={60}
+                onChange={(e) => set("load_text", e.target.value)} /></label>
             <label className={styles.field}><span>Descanso (seg)</span>
               <input type="number" min={0} value={f.rest_sec ?? ""} onChange={(e) => set("rest_sec", num(e.target.value))} /></label>
           </div>

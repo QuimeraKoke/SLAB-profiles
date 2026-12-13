@@ -2,10 +2,13 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Dumbbell } from "lucide-react";
+import { ClipboardList, Dumbbell, Plus } from "lucide-react";
 
 import { ApiError } from "@/lib/api";
-import { type KineTask, type PlayerKinePlan, fetchPlayerKine } from "@/lib/kinePlan";
+import {
+  type KineSessionSummary, type KineTask, type PlayerKinePlan,
+  ddmm, fetchPlayerKine, fetchPlayerSessions,
+} from "@/lib/kinePlan";
 import styles from "./PlayerKinePanel.module.css";
 
 /** Perfil del jugador › su planificación kinésica (PLAN §7.4): la semana en
@@ -33,12 +36,17 @@ function label(t: KineTask): string {
 export default function PlayerKinePanel({ playerId }: { playerId: string }) {
   const [data, setData] = useState<PlayerKinePlan | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sessions, setSessions] = useState<KineSessionSummary[]>([]);
+  const [canEdit, setCanEdit] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     fetchPlayerKine(playerId)
       .then((d) => { if (!cancelled) setData(d); })
       .catch((e) => { if (!cancelled) setError(e instanceof ApiError ? e.message : "No se pudo cargar."); });
+    fetchPlayerSessions(playerId)
+      .then((r) => { if (!cancelled) { setSessions(r.sessions); setCanEdit(r.can_edit); } })
+      .catch(() => {});
     return () => { cancelled = true; };
   }, [playerId]);
 
@@ -68,6 +76,38 @@ export default function PlayerKinePanel({ playerId }: { playerId: string }) {
             </div>
           );
         })}
+      </div>
+
+      <div className={styles.lists}>
+        <div>
+          <div className={styles.listHead}>
+            <h4 className={styles.subTitle}><ClipboardList size={14} aria-hidden="true" /> Sesiones</h4>
+            {canEdit && (
+              <Link href={`/planificacion-kine/sesion/nueva?jugador=${playerId}`} className={styles.link}>
+                <Plus size={13} aria-hidden="true" /> Nueva
+              </Link>
+            )}
+          </div>
+          {sessions.length === 0 ? <p className={styles.muted}>Sin sesiones en los últimos 60 días.</p> : (
+            <ul className={styles.list}>
+              {sessions.slice(0, 8).map((s) => (
+                <li key={s.id}>
+                  <Link href={`/planificacion-kine/sesion/${s.id}`}>
+                    <strong>{ddmm(s.date)}</strong> · {s.objective || "Sesión"}
+                    {s.target_rpe != null && <span className={styles.muted}> · RPE {s.target_rpe}</span>}
+                  </Link>
+                  <span className={styles.stageDots}>
+                    {s.stages.map((t) => (
+                      <span key={t.id} title={`${t.label} · ${STATUS_LABEL[t.status]}`} style={{ borderLeftColor: t.color }}>
+                        {ICON[t.status]} {t.label}
+                      </span>
+                    ))}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </div>
 
       {anyHistory && (

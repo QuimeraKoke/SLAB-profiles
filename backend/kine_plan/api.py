@@ -21,7 +21,7 @@ from ninja.files import UploadedFile
 from api.scoping import get_membership
 from core.models import Club
 
-from . import excel
+from . import categories, excel
 from .models import KineActivity, KineArea, KineTask
 
 router = Router(tags=["planificacion-kine"])
@@ -88,10 +88,25 @@ def meta(request, club_id: UUID | None = None):
         "areas": [_area_out(a) for a in areas],
         "kinds": [{"value": k, "label": l} for k, l in KineActivity.KIND_CHOICES],
         "load_units": excel.UNITS,
+        # En uso en el club (orden del maestro) y las sugeridas para elegir.
+        "categories": categories.ordered(
+            KineActivity.objects.filter(club=club).values_list("category", flat=True).distinct()),
+        "category_suggestions": categories.CATEGORIES,
         "reasons": KineTask.REASONS,
         "can_coordinate": is_coordinator(request.user),
         "editable_area_ids": [str(i) for i in editable_area_ids(request.user, club)],
+        # Quiénes ven todas las áreas (coordinación): solo para la coordinación.
+        "coordinators": _coordinators(club) if is_coordinator(request.user) else [],
     }
+
+
+def _coordinators(club) -> list[dict]:
+    from django.contrib.auth import get_user_model
+
+    users = (get_user_model().objects.with_perm(PERM_COORD, include_superusers=False)
+             .filter(is_active=True, staff_membership__club=club).distinct()
+             .order_by("first_name", "last_name"))
+    return [{"id": u.id, "name": u.get_full_name() or u.username} for u in users]
 
 
 # ── maestro de ejercicios ───────────────────────────────────────────────────
@@ -100,6 +115,7 @@ class ActivityIn(Schema):
     name: str
     area_ids: list[UUID]
     kind: str = KineActivity.KIND_SERIES
+    category: str = ""
     region: str = ""
     tags: list[str] = []
     sets: int | None = None
@@ -107,6 +123,7 @@ class ActivityIn(Schema):
     duration_min: Decimal | None = None
     load: Decimal | None = None
     load_unit: str = ""
+    load_text: str = ""
     rest_sec: int | None = None
     equipment: str = ""
     instructions: str = ""
@@ -121,10 +138,10 @@ def activity_out(a: KineActivity) -> dict:
     return {
         "id": str(a.id), "name": a.name, "kind": a.kind,
         "areas": [{"id": str(x.id), "name": x.name, "color": x.color} for x in a.areas.all()],
-        "region": a.region, "tags": a.tags or [], "sets": a.sets, "reps": a.reps,
+        "category": a.category, "region": a.region, "tags": a.tags or [], "sets": a.sets, "reps": a.reps,
         "duration_min": float(a.duration_min) if a.duration_min is not None else None,
         "load": float(a.load) if a.load is not None else None, "load_unit": a.load_unit,
-        "rest_sec": a.rest_sec, "equipment": a.equipment, "instructions": a.instructions,
+        "load_text": a.load_text, "rest_sec": a.rest_sec, "equipment": a.equipment, "instructions": a.instructions,
         "media_url": a.media_url, "easier": a.easier, "harder": a.harder, "notes": a.notes,
         "is_active": a.is_active,
     }
@@ -141,6 +158,7 @@ def _clean(payload: ActivityIn, club) -> dict:
         raise HttpError(400, "Elige al menos un área.")
     data = payload.dict(exclude={"area_ids"})
     data["name"] = name[:120]
+    data["category"] = " ".join(payload.category.split())[:60]
     data["tags"] = [t.strip() for t in payload.tags if t.strip()]
     url = (payload.media_url or "").strip()
     if url and not url.lower().startswith(("http://", "https://")):
@@ -151,7 +169,7 @@ def _clean(payload: ActivityIn, club) -> dict:
 
 @router.get("/activities")
 def list_activities(request, club_id: UUID | None = None, q: str = "", area: UUID | None = None,
-                    kind: str = "", include_inactive: bool = False):
+                    kind: str = "", category: str = "", include_inactive: bool = False):
     club = _club(request, club_id)
     qs = KineActivity.objects.filter(club=club).prefetch_related("areas")
     if not include_inactive:
@@ -162,6 +180,8 @@ def list_activities(request, club_id: UUID | None = None, q: str = "", area: UUI
         qs = qs.filter(areas__id=area)
     if kind:
         qs = qs.filter(kind=kind)
+    if category:
+        qs = qs.filter(category=category)
     return {"activities": [activity_out(a) for a in qs.distinct().order_by("name")]}
 
 
@@ -298,6 +318,10 @@ def _save_area(club, area: KineArea | None, payload: AreaIn) -> KineArea:
                       .values_list("user_id", flat=True))
     if set(payload.responsable_ids) - valid_users:
         raise HttpError(400, "Algún responsable no pertenece al club.")
+    # Toda área activa tiene dueño: sin responsable, sus tareas no le aparecen
+    # a nadie en «Mi día».
+    if payload.is_active and not valid_users:
+        raise HttpError(400, "Asigna al menos un responsable: toda área activa necesita uno.")
     with transaction.atomic():
         if area is None:
             from django.db.models import Max
@@ -348,6 +372,8 @@ class ProtocolItemIn(Schema):
     load_unit: str = ""
     rest_sec: int | None = None
     instructions: str = ""
+    load_text: str = ""
+    block: str = ""
 
 
 class ProtocolIn(Schema):
@@ -370,6 +396,7 @@ def _item_out(it) -> dict:
         "duration_min": float(it.duration_min) if it.duration_min is not None else None,
         "load": float(it.load) if it.load is not None else None, "load_unit": it.load_unit,
         "rest_sec": it.rest_sec, "instructions": it.instructions,
+        "load_text": it.load_text, "block": it.block,
     }
 
 
@@ -482,6 +509,12 @@ class TaskUpdateIn(Schema):
     items: list[TaskItemIn]
 
 
+class WeekObjectiveIn(Schema):
+    category_id: UUID
+    start: str
+    text: str = ""
+
+
 class WeekCopyIn(Schema):
     category_id: UUID
     from_start: str
@@ -514,6 +547,15 @@ def visible_area_ids(user, club) -> set:
     return editable_area_ids(user, club)
 
 
+def stage_label(area_name: str, stage: str) -> str:
+    """El nombre de la etapa como lo usa el club: "Clínica (Pre-Sesión)"."""
+    if stage == "pre":
+        return f"{area_name} (Pre-Sesión)"
+    if stage == "post":
+        return f"{area_name} (Post-Sesión)"
+    return area_name
+
+
 def task_out(t) -> dict:
     from .progress import task_progress
 
@@ -521,6 +563,8 @@ def task_out(t) -> dict:
         "id": str(t.id), "date": t.date.isoformat(), "player_id": str(t.player_id),
         "area": {"id": str(t.area_id), "name": t.area.name, "color": t.area.color},
         "objective": t.objective, "status": t.status, "reason": t.reason, "comment": t.comment,
+        "stage": t.stage, "stage_label": stage_label(t.area.name, t.stage),
+        "session_id": str(t.session_id) if t.session_id else None,
         "protocol": {"id": str(t.protocol_id), "name": t.protocol.name} if t.protocol_id else None,
         "responsable": ({"id": t.responsable_id, "name": t.responsable.get_full_name() or t.responsable.username}
                         if t.responsable_id else None),
@@ -611,7 +655,28 @@ def get_week(request, category_id: UUID, start: str = "", club_id: UUID | None =
     visible = visible_area_ids(request.user, club)
     tasks = (KineTask.objects.filter(week__category=cat, week__start_date=start_d, area_id__in=visible)
              .select_related("area", "protocol", "responsable").order_by("date", "area__sort_order", "created_at"))
+    from .models import KineCycle, KineWeek
+    wk = KineWeek.objects.filter(category=cat, start_date=start_d).first()
+    # El plan de la semana de cada jugador = su microciclo que cae en la semana
+    # (el más reciente si hay más de uno), con su plan por día.
+    from datetime import timedelta
+    end_d = start_d + timedelta(days=6)
+    cycles, cycle_days = {}, {}
+    for c in (KineCycle.objects.filter(player__in=plist, start_date__lte=end_d, end_date__gte=start_d)
+              .prefetch_related("days").order_by("start_date")):
+        pid = str(c.player_id)
+        cycles[pid] = {"id": str(c.id), "title": c.title, "start_date": c.start_date.isoformat(),
+                       "end_date": c.end_date.isoformat(), "central_objective": c.central_objective,
+                       "phase": c.phase}
+        for d in c.days.all():
+            if start_d <= d.date <= end_d:
+                cycle_days.setdefault(pid, {})[d.date.isoformat()] = {
+                    "label": d.label, "load_level": d.load_level, "objective": d.objective,
+                    "location": d.location, "target_rpe": d.target_rpe}
     return {
+        "objective": wk.notes if wk else "",
+        "cycles": cycles,
+        "cycle_days": cycle_days,
         "category": {"id": str(cat.id), "name": cat.name},
         "start": start_d.isoformat(),
         "days": week_days(cat, start_d),
@@ -669,7 +734,8 @@ def create_tasks(request, payload: TaskCreateIn, club_id: UUID | None = None):
         if not items:  # sin ítems propios: los del protocolo
             items = [TaskItemIn(activity_id=it.activity_id, sets=it.sets, reps=it.reps,
                                 duration_min=it.duration_min, load=it.load, load_unit=it.load_unit,
-                                rest_sec=it.rest_sec, instructions=it.instructions)
+                                rest_sec=it.rest_sec, instructions=it.instructions,
+                                load_text=it.load_text, block=it.block)
                      for it in protocol.items.all()]
     if not items:
         raise HttpError(400, "Agrega al menos un ejercicio o elige un protocolo.")
@@ -741,6 +807,25 @@ def delete_task(request, task_id: UUID, club_id: UUID | None = None):
     return {"deleted": True}
 
 
+@router.put("/week/objective")
+def set_week_objective(request, payload: WeekObjectiveIn, club_id: UUID | None = None):
+    """Objetivo de la semana de la categoría. Lo edita quien planifica alguna
+    área. Texto vacío = borrar. (El de cada jugador es su microciclo.)"""
+    from .models import KineWeek
+    from .week import monday_of
+
+    club = _club(request, club_id)
+    cat = _category(request, club, payload.category_id)
+    if not editable_area_ids(request.user, club):
+        raise HttpError(403, "Solo quien planifica un área puede escribir el objetivo de la semana.")
+    start = monday_of(_parse_day(payload.start))
+    text = payload.text.strip()[:500]
+    wk = _week(cat, start, request.user)
+    wk.notes = text
+    wk.save(update_fields=["notes", "updated_at"])
+    return {"objective": wk.notes}
+
+
 @router.post("/week/copy")
 def copy_week(request, payload: WeekCopyIn, club_id: UUID | None = None):
     """Copia las tareas de una semana a otra (mismo día de la semana), SIN lo
@@ -769,13 +854,14 @@ def copy_week(request, payload: WeekCopyIn, club_id: UUID | None = None):
                 skipped += 1
                 continue
             nt = KineTask.objects.create(week=week, date=t.date + shift, player_id=t.player_id, area_id=t.area_id,
-                                         objective=t.objective, protocol_id=t.protocol_id,
+                                         objective=t.objective, protocol_id=t.protocol_id, stage=t.stage,
                                          responsable_id=t.responsable_id, created_by=request.user)
             for it in t.items.all():
                 KineTaskItem.objects.create(task=nt, activity_id=it.activity_id, order=it.order, sets=it.sets,
                                             reps=it.reps, duration_min=it.duration_min, load=it.load,
                                             load_unit=it.load_unit, rest_sec=it.rest_sec,
-                                            instructions=it.instructions)
+                                            instructions=it.instructions, load_text=it.load_text,
+                                            block=it.block)
             created += 1
     return {"created": created, "skipped": skipped}
 
@@ -882,8 +968,11 @@ def record_task(request, task_id: UUID, payload: TaskRecordIn, club_id: UUID | N
 
 
 @router.get("/day")
-def day_tasks(request, category_id: UUID, date: str = "", club_id: UUID | None = None):
-    """Lo que hay que ejecutar un día, en las áreas que el usuario marca."""
+def day_tasks(request, category_id: UUID, date: str = "", mine: bool = True, club_id: UUID | None = None):
+    """«Mi día»: lo que le toca al usuario ese día. `mine` (por defecto): las
+    tareas de las que es responsable y las sin responsable de las áreas a su
+    cargo. Sin `mine`: todo lo de las áreas que marca (la coordinación, todas)."""
+    from django.db.models import Q
     from django.utils import timezone
 
     from .models import KineTask
@@ -892,12 +981,17 @@ def day_tasks(request, category_id: UUID, date: str = "", club_id: UUID | None =
     cat = _category(request, club, category_id)
     d = _parse_day(date) if date else timezone.localdate()
     areas = editable_area_ids(request.user, club)
-    tasks = (KineTask.objects.filter(week__category=cat, date=d, area_id__in=areas)
+    tasks = KineTask.objects.filter(week__category=cat, date=d, area_id__in=areas)
+    if mine:
+        own = KineArea.objects.filter(club=club, responsables=request.user)
+        tasks = tasks.filter(Q(responsable=request.user) | Q(responsable__isnull=True, area__in=own))
+    tasks = (tasks
              .select_related("area", "protocol", "responsable", "player")
              .order_by("player__last_name", "player__first_name", "area__sort_order"))
     tasks = list(tasks)
     return {
         "date": d.isoformat(),
+        "mine": mine,
         "flags": player_flags({t.player_id for t in tasks}),
         "reasons": KineTask.REASONS,
         "tasks": [{**task_out(t), "player_name": f"{t.player.first_name} {t.player.last_name}".strip()}
@@ -1029,26 +1123,10 @@ def compliance(request, category_id: UUID, desde: str = "", hasta: str = "", are
         qs = qs.filter(area_id=area)
     tasks = list(qs)
 
-    def bucket():
-        return {"total": 0, "due": 0, "recorded": 0, "done": 0, "partial": 0, "not_done": 0, "_prog": []}
+    from .progress import bucket, bucket_add, bucket_close as close
 
     def add(b, t, prog):
-        b["total"] += 1
-        if t.date <= today:
-            b["due"] += 1
-            if t.status != KineTask.STATUS_PLANNED:
-                b["recorded"] += 1
-        if t.status in ("done", "partial", "not_done"):
-            b[t.status] += 1
-        if prog is not None:
-            b["_prog"].append(prog)
-
-    def close(b):
-        prog = b.pop("_prog")
-        b["compliance"] = round(sum(prog) / len(prog), 3) if prog else None
-        b["record_rate"] = round(b["recorded"] / b["due"], 3) if b["due"] else None
-        b["pending"] = b["due"] - b["recorded"]
-        return b
+        bucket_add(b, t, prog, today)
 
     total = bucket()
     by_area: dict = defaultdict(bucket)
@@ -1095,3 +1173,9 @@ def compliance(request, category_id: UUID, desde: str = "", hasta: str = "", are
         "reasons": [{"reason": r, "count": n} for r, n in reasons.most_common()],
         "activities": [{"name": n, "count": c} for n, c in acts.most_common(10)],
     }
+
+
+# Sesiones y microciclos por jugador (hoja de sesión, microciclo, bitácora).
+from . import api_sessions  # noqa: E402
+
+router.add_router("", api_sessions.router)

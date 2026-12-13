@@ -11,6 +11,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
+from .categories import CATEGORIES, suggest
 from .models import KineActivity
 
 # (encabezado, atributo, obligatorio, ancho)
@@ -18,6 +19,7 @@ COLUMNS = [
     ("Nombre", "name", True, 30),
     ("Área", "areas", True, 16),
     ("Tipo de prescripción", "kind", True, 16),
+    ("Categoría", "category", False, 22),
     ("Región / grupo muscular", "region", False, 22),
     ("Etiquetas", "tags", False, 26),
     ("Series", "sets", False, 9),
@@ -116,6 +118,9 @@ def parse(file_bytes: bytes, areas_by_name: dict) -> list[Row]:
                 v = get(attr)
                 row.data[attr] = "" if v is None else str(v)
             row.data["tags"] = [t.strip() for t in str(get("tags") or "").split(",") if t.strip()]
+            # Sin categoría: la sugerida por área, etiquetas y nombre.
+            row.data["category"] = (" ".join(str(get("category") or "").split())[:60]
+                                    or suggest(row.data["name"], row.data["tags"], area_names))
             for attr, conv in (("sets", _int), ("rest_sec", _int), ("duration_min", _dec), ("load", _dec)):
                 try:
                     row.data[attr] = conv(get(attr))
@@ -146,6 +151,7 @@ def template_bytes(area_names: list[str]) -> bytes:
         c.fill = head
         ws.column_dimensions[get_column_letter(i)].width = width
     ex = ["EJEMPLO · Nórdico excéntrico", area_names[0] if area_names else "Gimnasio", "series",
+          "Excéntrico e isoinercial",
           "Isquiotibiales", "prevención, fuerza excéntrica", 3, 6, None, None, "peso corporal", 90,
           "Banco nórdico", "Bajar en 4″ controlando la caída", "", "Nórdico asistido con banda",
           "Nórdico con chaleco", ""]
@@ -153,14 +159,18 @@ def template_bytes(area_names: list[str]) -> bytes:
         ws.cell(row=2, column=i, value=v).font = Font(name="Arial", italic=True, color="6B7280")
     ws.freeze_panes = "B2"
     lists = wb.create_sheet("Listas")
-    for col, (title, vals) in enumerate((("Áreas", area_names), ("Tipo", KINDS), ("Unidad", UNITS)), start=1):
+    for col, (title, vals) in enumerate((("Áreas", area_names), ("Tipo", KINDS), ("Unidad", UNITS),
+                                     ("Categoría", CATEGORIES)), start=1):
         lists.cell(row=1, column=col, value=title).font = Font(name="Arial", bold=True)
         for j, v in enumerate(vals, start=2):
             lists.cell(row=j, column=col, value=v)
-    for col_idx, list_col, n in ((2, "A", len(area_names)), (3, "B", len(KINDS)), (10, "C", len(UNITS))):
+    # La categoría admite texto propio: el desplegable sólo sugiere.
+    for col_idx, list_col, n, strict in ((2, "A", len(area_names), True), (3, "B", len(KINDS), True),
+                                         (11, "C", len(UNITS), True), (4, "D", len(CATEGORIES), False)):
         if n == 0:
             continue
-        dv = DataValidation(type="list", formula1=f"=Listas!${list_col}$2:${list_col}${n + 1}", allow_blank=True)
+        dv = DataValidation(type="list", formula1=f"=Listas!${list_col}$2:${list_col}${n + 1}", allow_blank=True,
+                            showErrorMessage=strict)
         L = get_column_letter(col_idx)
         dv.add(f"{L}2:{L}500")
         ws.add_data_validation(dv)

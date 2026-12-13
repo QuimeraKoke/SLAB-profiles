@@ -1,7 +1,13 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Activity, Download, FileText, Paperclip, Pencil, Plus, Trash2, X } from "lucide-react";
+import Link from "next/link";
+import { Activity, CalendarRange, ClipboardList, Download, FileText, Paperclip, Pencil, Plus, Trash2, X } from "lucide-react";
+
+import { GpsLine } from "@/components/kine/GpsLine";
+import {
+  type GpsDay, type KineCycleSummary, type KineSessionSummary, ddmm, fetchEpisodeKine,
+} from "@/lib/kinePlan";
 
 import Modal from "@/components/ui/Modal/Modal";
 import { useConfirm } from "@/components/ui/ConfirmDialog/ConfirmDialog";
@@ -94,7 +100,15 @@ function SelfHealImg({ att, className }: { att: EpisodeNoteAttachment; className
 // A merged timeline item: either a bitácora note or a stage transition.
 type TimelineItem =
   | { kind: "note"; ts: number; note: EpisodeNote }
-  | { kind: "stage"; ts: number; id: string; label: string; date: string };
+  | { kind: "stage"; ts: number; id: string; label: string; date: string }
+  // Planificación kinésica (por fechas): un microciclo que empieza ese día, y
+  // un día con sesiones y/o GPS.
+  | { kind: "cycle"; ts: number; cycle: KineCycleSummary }
+  | { kind: "kday"; ts: number; date: string; sessions: KineSessionSummary[]; gps: GpsDay | null; day: number | null };
+
+type EpisodeKine = Awaited<ReturnType<typeof fetchEpisodeKine>>;
+
+const KSTATUS: Record<string, string> = { planned: "○", done: "●", partial: "◐", not_done: "✕" };
 
 export default function InjuryLog({ episode, template, canEdit, refreshToken = 0 }: Props) {
   const episodeId = episode.id;
@@ -164,6 +178,14 @@ export default function InjuryLog({ episode, template, canEdit, refreshToken = 0
     return () => {
       cancelled = true;
     };
+  }, [episodeId]);
+
+  // Planificación kinésica y GPS dentro de la lesión (calculado por fechas).
+  const [kine, setKine] = useState<EpisodeKine | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetchEpisodeKine(episodeId).then((k) => { if (!cancelled) setKine(k); }).catch(() => {});
+    return () => { cancelled = true; };
   }, [episodeId]);
 
   // Load stage-transition markers from the episode's results (re-runs when the
@@ -414,6 +436,15 @@ export default function InjuryLog({ episode, template, canEdit, refreshToken = 0
         date: s.date,
       }),
     ),
+    ...(kine?.cycles ?? []).map((c): TimelineItem => ({ kind: "cycle", ts: dayTs(c.start_date) + 1, cycle: c })),
+    ...(() => {
+      const dates = new Set([...(kine?.sessions ?? []).map((x) => x.date), ...Object.keys(kine?.gps ?? {})]);
+      return [...dates].map((d): TimelineItem => {
+        const ss = (kine?.sessions ?? []).filter((x) => x.date === d);
+        return { kind: "kday", ts: dayTs(d), date: d, sessions: ss, gps: kine?.gps[d] ?? null,
+          day: ss[0]?.day ?? (kine ? Math.round((dayTs(d) - dayTs(kine.from)) / 86400000) : null) };
+      });
+    })(),
   ].sort((a, b) => b.ts - a.ts);
 
   const loading = notes === null;
@@ -512,7 +543,51 @@ export default function InjuryLog({ episode, template, canEdit, refreshToken = 0
       {!loading && items.length > 0 && (
         <ol className={styles.timeline}>
           {items.map((item) =>
-            item.kind === "stage" ? (
+            item.kind === "cycle" ? (
+              <li key={`cycle-${item.cycle.id}`} className={styles.stageEntry}>
+                <div className={`${styles.dot} ${styles.dotStage}`} aria-hidden />
+                <div className={styles.kineBody}>
+                  <span className={styles.kineHead}>
+                    <CalendarRange size={13} aria-hidden />
+                    <Link href={`/planificacion-kine/microciclo/${item.cycle.id}`} className={styles.kineLink}>
+                      {item.cycle.title || "Microciclo"} {ddmm(item.cycle.start_date)}–{ddmm(item.cycle.end_date)}
+                    </Link>
+                    <span className={styles.stageDate}>
+                      {item.cycle.length} días{item.cycle.day_from != null ? ` · desde el día ${item.cycle.day_from}` : ""}
+                      {item.cycle.rpe_avg != null ? ` · RPE medio ${item.cycle.rpe_avg}` : ""}
+                    </span>
+                  </span>
+                  {item.cycle.central_objective && <p className={styles.kineText}>{item.cycle.central_objective}</p>}
+                </div>
+              </li>
+            ) : item.kind === "kday" ? (
+              <li key={`kday-${item.date}`} className={styles.stageEntry}>
+                <div className={styles.dot} aria-hidden />
+                <div className={styles.kineBody}>
+                  <span className={styles.kineHead}>
+                    <span className={styles.entryDate}>{formatDay(item.date)}</span>
+                    {item.day != null && <span className={styles.stageDate}>Día {item.day}</span>}
+                  </span>
+                  {item.sessions.map((ss) => (
+                    <span key={ss.id} className={styles.kineRow}>
+                      <ClipboardList size={13} aria-hidden />
+                      <Link href={`/planificacion-kine/sesion/${ss.id}`} className={styles.kineLink}>
+                        Sesión kinésica{ss.objective ? `: ${ss.objective}` : ""}
+                      </Link>
+                      {ss.target_rpe != null && <span className={styles.stageDate}>RPE obj. {ss.target_rpe}</span>}
+                      <span className={styles.stageDate}>
+                        {ss.stages.map((t) => `${KSTATUS[t.status] ?? ""} ${t.label}`).join(" · ")}
+                      </span>
+                    </span>
+                  ))}
+                  {item.gps && (
+                    <span className={styles.kineRow}>
+                      <Activity size={13} aria-hidden /> <GpsLine g={item.gps} />
+                    </span>
+                  )}
+                </div>
+              </li>
+            ) : item.kind === "stage" ? (
               <li key={`stage-${item.id}`} className={styles.stageEntry}>
                 <div className={`${styles.dot} ${styles.dotStage}`} aria-hidden />
                 <div className={styles.stageBody}>

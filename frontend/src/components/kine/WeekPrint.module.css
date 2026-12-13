@@ -1,0 +1,34 @@
+/* Solo para imprimir: en pantalla el documento no se muestra. */
+.doc { display: none; }
+
+@media print {
+  @page { size: A4 landscape; margin: 12mm; }
+  :global(html), :global(body) { background: #fff !important; }
+  .doc { display: block; color: #111827; font-size: 10pt; }
+  .head { border-bottom: 2px solid #0b1f4b; padding-bottom: 6pt; margin-bottom: 10pt; }
+  .kicker { color: #6b7280; font-size: 8.5pt; text-transform: uppercase; letter-spacing: .04em; }
+  .head h1 { margin: 2pt 0; font-size: 16pt; color: #0b1f4b; }
+  .sub { color: #374151; font-size: 9.5pt; }
+  .teamObj { margin: 6pt 0 0; padding: 6pt 8pt; background: #f3f4f6; border-radius: 4pt; font-size: 10pt;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact; white-space: pre-wrap; }
+  .stage { break-inside: auto; margin-bottom: 10pt; }
+  .stage h2 { break-after: avoid; margin: 0 0 4pt; padding-left: 6pt; border-left: 5pt solid; font-size: 12pt;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .table { width: 100%; border-collapse: collapse; }
+  .table th { text-align: left; font-size: 8pt; text-transform: uppercase; color: #6b7280; border-bottom: 1px solid #9ca3af; padding: 3pt 4pt; }
+  .table td { border-bottom: 1px solid #e5e7eb; padding: 3pt 4pt; vertical-align: top; }
+  .table tr { break-inside: avoid; }
+  .first td { border-top: 1px solid #d1d5db; }
+  .player { width: 22%; }
+  .flag { color: #b91c1c; font-size: 8.5pt; }
+  .obj { color: #374151; font-size: 8.5pt; font-style: italic; white-space: pre-wrap; }
+  .weekTable { font-size: 8pt; table-layout: fixed; }
+  .weekTable .player { width: 13%; }
+  .weekTable th:nth-child(2) { width: 15%; }
+  .wtask { border-left: 3pt solid; padding-left: 3pt; margin-bottom: 2pt;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .wplan { margin-bottom: 3pt; color: #374151; font-style: italic; white-space: pre-wrap; }
+  .dayTable { table-layout: fixed; }
+  .cPlayer { width: 22%; } .cEx { width: 26%; } .cRx { width: 18%; } .cInd { width: 22%; } .cResp { width: 12%; }
+  .foot { margin-top: 8pt; color: #6b7280; font-size: 8.5pt; }
+}

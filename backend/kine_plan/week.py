@@ -41,3 +41,25 @@ def week_days(category, start: date) -> list[dict]:
         "match": " · ".join(matches.get(d, [])) or None,
         "is_today": d == today,
     } for d in days]
+
+
+def md_labels(category, days: list[date]) -> dict[date, dict]:
+    """{día: {"md": "MD-3", "match": "U. de Chile vs …"}} para cualquier rango
+    de días (un microciclo de jugador no es lunes–domingo)."""
+    from events.models import Event
+
+    if not days:
+        return {}
+    lo, hi = min(days) - timedelta(days=7), max(days) + timedelta(days=8)
+    tz = local_tz()
+    matches: dict[date, list[str]] = {}
+    for at, title in (Event.objects.filter(
+            event_type=Event.TYPE_MATCH, category=category,
+            starts_at__gte=datetime.combine(lo, time.min, tz), starts_at__lt=datetime.combine(hi, time.min, tz))
+            .values_list("starts_at", "title")):
+        matches.setdefault(local_date(at), []).append(title)
+    span = set(days)
+    labels = label_days([(d, d in matches) for d in days],
+                        outside_matches=[d for d in matches if d not in span])
+    return {d: {"md": (labels.get(d) or ("", ""))[0], "match": " · ".join(matches.get(d, [])) or None}
+            for d in days}

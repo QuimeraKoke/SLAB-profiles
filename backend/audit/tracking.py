@@ -53,6 +53,13 @@ def _player_of(model_label, obj):
     if model_label == "kine_plan.KineTaskItem":
         t = obj.task
         return t.player, f"Planificación kinésica · {t.area.name} · {t.date:%d-%m-%Y} · {obj.activity.name}"
+    if model_label == "kine_plan.KineSession":
+        return obj.player, f"Sesión kinésica · {obj.date:%d-%m-%Y}"
+    if model_label == "kine_plan.KineCycle":
+        return obj.player, f"Microciclo kinésico · {obj.start_date:%d-%m-%Y}–{obj.end_date:%d-%m-%Y}"
+    if model_label == "kine_plan.KineCycleDay":
+        c = obj.cycle
+        return c.player, f"Microciclo kinésico · día {obj.date:%d-%m-%Y}"
     if model_label == "core.PlayerCallUp":
         return obj.player, "Convocatoria"
     if model_label == "core.Contract":
@@ -83,6 +90,8 @@ def _club_of(model_label, obj, player):
         return str(obj.pk)
     if model_label in ("kine_plan.KineArea", "kine_plan.KineActivity", "kine_plan.KineProtocol"):
         return str(obj.club_id)
+    if model_label == "kine_plan.KineWeek":
+        return str(obj.category.club_id)
     if model_label == "auth.User":
         from core.models import StaffMembership
         cid = StaffMembership.objects.filter(user_id=obj.pk).values_list("club_id", flat=True).first()
@@ -103,6 +112,8 @@ def _label_of(model_label, obj):
         return f"Ejercicio: {obj.name}"
     if model_label == "kine_plan.KineProtocol":
         return f"Protocolo: {obj.name}"
+    if model_label == "kine_plan.KineWeek":
+        return f"Objetivo semana kinésica · {obj.category.name} · {obj.start_date:%d-%m-%Y}"
     return ""
 
 
@@ -110,11 +121,13 @@ def tracked_models():
     from attachments.models import Attachment
     from core.models import Club, Contract, DailyNote, KineDailyEntry, Player, PlayerCallUp, StaffMembership
     from exams.models import Episode, EpisodeNote, ExamResult
-    from kine_plan.models import KineActivity, KineArea, KineProtocol, KineTask, KineTaskItem
+    from kine_plan.models import (KineActivity, KineArea, KineCycle, KineCycleDay, KineProtocol,
+                                  KineSession, KineTask, KineTaskItem, KineWeek)
 
     return [ExamResult, Episode, EpisodeNote, Player, DailyNote, KineDailyEntry, PlayerCallUp,
             Contract, Attachment, StaffMembership, Club, get_user_model(),
-            KineTask, KineTaskItem, KineActivity, KineProtocol, KineArea]
+            KineTask, KineTaskItem, KineActivity, KineProtocol, KineArea,
+            KineSession, KineCycle, KineCycleDay, KineWeek]
 
 
 # ── Serialisation ──────────────────────────────────────────────────────────

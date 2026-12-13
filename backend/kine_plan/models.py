@@ -62,6 +62,8 @@ class KineActivity(models.Model):
     name = models.CharField(max_length=120)
     areas = models.ManyToManyField(KineArea, related_name="activities")
     kind = models.CharField(max_length=8, choices=KIND_CHOICES, default=KIND_SERIES)
+    category = models.CharField(max_length=60, blank=True,
+                                help_text="Agrupa el maestro: «Fuerza tren inferior», «Pliometría»…")
     region = models.CharField(max_length=80, blank=True)
     tags = models.JSONField(default=list, blank=True)
     # Prescripción por defecto (se puede cambiar al planificar).
@@ -70,6 +72,7 @@ class KineActivity(models.Model):
     duration_min = models.DecimalField(max_digits=6, decimal_places=1, null=True, blank=True)
     load = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True)
     load_unit = models.CharField(max_length=24, blank=True)
+    load_text = models.CharField(max_length=60, blank=True, help_text='Carga en texto: "Banda morada".')
     rest_sec = models.PositiveSmallIntegerField(null=True, blank=True)
     equipment = models.CharField(max_length=160, blank=True)
     instructions = models.TextField(blank=True)
@@ -126,6 +129,11 @@ class Prescription(models.Model):
     load_unit = models.CharField(max_length=24, blank=True)
     rest_sec = models.PositiveSmallIntegerField(null=True, blank=True)
     instructions = models.CharField(max_length=300, blank=True)
+    # Carga como la escribe el staff cuando no es un número: "Banda morada",
+    # "40-50-60-70", "RPE 8", "60 cms". Se muestra en vez de `load` si existe.
+    load_text = models.CharField(max_length=60, blank=True)
+    # Bloque / superserie: "A1", "A2", "B1"… Vacío = sin agrupar.
+    block = models.CharField(max_length=8, blank=True)
 
     class Meta:
         abstract = True
@@ -147,6 +155,7 @@ class KineWeek(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     category = models.ForeignKey(Category, on_delete=models.CASCADE, related_name="kine_weeks")
     start_date = models.DateField(help_text="Lunes de la semana.")
+    # El objetivo de la semana de la categoría (encabezado de «Plan semana»).
     notes = models.TextField(blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
                                    null=True, blank=True, related_name="+")
@@ -185,6 +194,14 @@ class KineTask(models.Model):
     date = models.DateField(db_index=True)
     player = models.ForeignKey(Player, on_delete=models.CASCADE, related_name="kine_tasks")
     area = models.ForeignKey(KineArea, on_delete=models.PROTECT, related_name="tasks")
+    # Momento dentro de la sesión, para un área que se repite (U. de Chile:
+    # "Clínica (Pre-Sesión)" y "Clínica (Post-Sesión)"). Vacío = el área sola.
+    STAGE_PRE = "pre"
+    STAGE_POST = "post"
+    STAGE_CHOICES = [(STAGE_PRE, "Pre-Sesión"), (STAGE_POST, "Post-Sesión")]
+    stage = models.CharField(max_length=4, choices=STAGE_CHOICES, blank=True)
+    session = models.ForeignKey("KineSession", on_delete=models.CASCADE, null=True, blank=True,
+                                related_name="tasks")
     responsable = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
                                     null=True, blank=True, related_name="kine_tasks")
     objective = models.CharField(max_length=300, blank=True)
@@ -222,3 +239,87 @@ class KineTaskItem(Prescription):
 
     class Meta:
         ordering = ("order",)
+
+
+class KineSession(models.Model):
+    """La sesión de un jugador un día: su hoja "Planificación de sesión
+    integral". Sus etapas son las `KineTask` que cuelgan de ella (una por área
+    y momento), así que también aparecen en la semana y en el cumplimiento."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    player = models.ForeignKey(Player, on_delete=models.CASCADE, related_name="kine_sessions")
+    date = models.DateField(db_index=True)
+    objective = models.CharField(max_length=300, blank=True, help_text="Objetivo principal.")
+    target_rpe = models.PositiveSmallIntegerField(null=True, blank=True)
+    progression_criteria = models.TextField(blank=True, help_text="Criterios de progresión / alertas clínicas.")
+    post_response = models.TextField(blank=True, help_text="Respuesta post-sesión / comentarios finales.")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+                                   null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-date", "-created_at")
+        indexes = [models.Index(fields=["player", "date"])]
+
+    def __str__(self) -> str:
+        return f"{self.player} · sesión {self.date}"
+
+
+class KineCycle(models.Model):
+    """Microciclo de un jugador: un rango de fechas libre (4, 6, 7 días…) con
+    su objetivo, sus restricciones para el cuerpo técnico y un plan por día.
+    No depende de la semana de la categoría ni de una lesión: si cae dentro
+    de una lesión, la bitácora lo muestra (por fechas)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    player = models.ForeignKey(Player, on_delete=models.CASCADE, related_name="kine_cycles")
+    start_date = models.DateField(db_index=True)
+    end_date = models.DateField()
+    title = models.CharField(max_length=80, blank=True, help_text='Opcional, p. ej. "Microciclo 4".')
+    phase = models.CharField(max_length=80, blank=True, help_text="Fase actual (Fase I…).")
+    rtp_status = models.CharField(max_length=80, blank=True, help_text="Estado plantel (RTP).")
+    responsible = models.CharField(max_length=120, blank=True, help_text="Kinesiólogo / área responsable.")
+    central_objective = models.TextField(blank=True)
+    availability = models.TextField(blank=True, help_text="Disponibilidad y restricciones para el cuerpo técnico.")
+    progression_criterion = models.TextField(blank=True, help_text="Criterio de progresión / hito de control.")
+    next_projection = models.TextField(blank=True, help_text="Proyección próximo ciclo.")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+                                   null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-start_date",)
+
+    def __str__(self) -> str:
+        return f"{self.player} · microciclo {self.start_date}–{self.end_date}"
+
+
+class KineCycleDay(models.Model):
+    """Un día del microciclo: etiqueta (MD-3, OFR 4…), nivel de carga,
+    objetivo, lugar y RPE objetivo."""
+
+    LOAD_HIGH = "alta"
+    LOAD_LEVELS = [
+        ("alta", "Carga Alta / Intensiva"),
+        ("media_alta", "Carga Media-Alta"),
+        ("moderada", "Carga Moderada"),
+        ("baja", "Carga Baja / Técnica"),
+        ("recuperacion", "Recuperación / Descarga"),
+        ("evaluacion", "Evaluación / Test"),
+        ("descanso", "Descanso"),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    cycle = models.ForeignKey(KineCycle, on_delete=models.CASCADE, related_name="days")
+    date = models.DateField()
+    label = models.CharField(max_length=20, blank=True)
+    load_level = models.CharField(max_length=14, choices=LOAD_LEVELS, blank=True)
+    objective = models.TextField(blank=True)
+    location = models.CharField(max_length=120, blank=True)
+    target_rpe = models.PositiveSmallIntegerField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("date",)
+        constraints = [models.UniqueConstraint(fields=["cycle", "date"], name="kine_cycle_day_unique")]

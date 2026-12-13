@@ -42,3 +42,31 @@ def task_progress(t) -> float | None:
     if t.status == "not_done":
         return 0.0
     return round(sum(vals) / len(vals), 3) if vals else None
+
+
+# ── Cumplimiento agregado (Cumplimiento y vista del jugador) ─────────────────
+# * registro: de las tareas vencidas (fecha ≤ hoy), cuántas tienen registro.
+# * cumplimiento: promedio del progreso de las registradas (no realizada = 0 %).
+
+def bucket() -> dict:
+    return {"total": 0, "due": 0, "recorded": 0, "done": 0, "partial": 0, "not_done": 0, "_prog": []}
+
+
+def bucket_add(b: dict, t, prog: float | None, today) -> None:
+    b["total"] += 1
+    if t.date <= today:
+        b["due"] += 1
+        if t.status != "planned":
+            b["recorded"] += 1
+    if t.status in ("done", "partial", "not_done"):
+        b[t.status] += 1
+    if prog is not None:
+        b["_prog"].append(prog)
+
+
+def bucket_close(b: dict) -> dict:
+    prog = b.pop("_prog")
+    b["compliance"] = round(sum(prog) / len(prog), 3) if prog else None
+    b["record_rate"] = round(b["recorded"] / b["due"], 3) if b["due"] else None
+    b["pending"] = b["due"] - b["recorded"]
+    return b

@@ -71,3 +71,14 @@
     animation: none;
   }
 }
+
+/* Imprimir / "Descargar PDF": solo el contenido de la página, sin la barra
+ * superior, el menú lateral ni la miga de pan. */
+@media print {
+  .layoutWrapper { height: auto; overflow: visible; background: #fff; }
+  .layoutWrapper > *:not(.mainContainer) { display: none !important; }
+  .mainContainer { overflow: visible; display: block; }
+  .mainContainer > *:not(.content) { display: none !important; }
+  .content { overflow: visible; }
+  .content > nav { display: none !important; }
+}

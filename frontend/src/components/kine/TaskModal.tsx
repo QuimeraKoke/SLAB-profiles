@@ -3,6 +3,8 @@
 import React, { useState } from "react";
 
 import { ApiError } from "@/lib/api";
+import Link from "next/link";
+
 import Modal from "@/components/ui/Modal/Modal";
 import type { useConfirm } from "@/components/ui/ConfirmDialog/ConfirmDialog";
 import ItemsEditor from "@/components/kine/ItemsEditor";
@@ -124,7 +126,8 @@ export default function TaskModal({
     return (
       <Modal open title={title} onClose={onClose} fullScreenOnMobile>
         <div className={styles.form}>
-          <p><span className={styles.dot} style={{ background: task.area.color }} /> {task.area.name}{task.protocol ? ` · ${task.protocol.name}` : ""}</p>
+          <p><span className={styles.dot} style={{ background: task.area.color }} /> {task.stage_label || task.area.name}{task.protocol ? ` · ${task.protocol.name}` : ""}</p>
+          {task.session_id && <Link href={`/planificacion-kine/sesion/${task.session_id}`}>Ver hoja de sesión →</Link>}
           {task.objective && <p className={styles.muted}>{task.objective}</p>}
           <ol>{task.items.map((it, i) => <li key={i}>{it.activity_name}</li>)}</ol>
           <p className={styles.muted}>Solo lectura: esta área la planifica otro responsable.</p>
@@ -144,6 +147,12 @@ export default function TaskModal({
             </select></label>
         )}
         {playerId && <PlayerFlags flag={flags?.[playerId]} playerId={playerId} detail />}
+        {task?.session_id && (
+          <p className={styles.muted}>
+            {task.stage_label} · parte de una sesión.{" "}
+            <Link href={`/planificacion-kine/sesion/${task.session_id}`}>Ver hoja de sesión →</Link>
+          </p>
+        )}
         {error && <div className={styles.error} role="alert">{error}</div>}
         <div className={styles.formGrid}>
           <label className={styles.field}><span>Área</span>
@@ -161,7 +170,7 @@ export default function TaskModal({
         <label className={styles.field}><span>Objetivo</span>
           <input value={objective} placeholder="Ej.: prevención · descarga post-partido" onChange={(e) => setObjective(e.target.value)} /></label>
         <ItemsEditor items={items} onChange={setItems} activities={activities} areaId={areaId}
-          loadUnits={meta.load_units} pickId="task-pick" />
+          loadUnits={meta.load_units} categories={meta.categories} pickId="task-pick" />
         {task && (
           <details className={styles.recordBox} open={task.status !== "planned"}>
             <summary>Registrar lo realizado</summary>

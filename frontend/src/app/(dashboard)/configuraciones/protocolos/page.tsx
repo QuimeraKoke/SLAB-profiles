@@ -20,6 +20,7 @@ import {
   fetchProtocols,
   prescriptionLabel,
   saveProtocol,
+  toItemBody,
 } from "@/lib/kinePlan";
 import styles from "../ejercicios/page.module.css";
 import own from "./page.module.css";
@@ -173,8 +174,7 @@ function ProtocolModal({ meta, activities, initial, defaultArea, onClose, onSave
     setError(null);
     const body: ProtocolIn = {
       ...f,
-      items: items.map(({ activity_id, sets, reps, duration_min, load, load_unit, rest_sec, instructions }) =>
-        ({ activity_id, sets, reps, duration_min, load, load_unit, rest_sec, instructions })),
+      items: items.map(toItemBody),
     };
     try {
       await saveProtocol(body, initial?.id);
@@ -213,7 +213,7 @@ function ProtocolModal({ meta, activities, initial, defaultArea, onClose, onSave
         <fieldset className={own.itemsBox}>
           <legend>Ejercicios *</legend>
           <ItemsEditor items={items} onChange={setItems} activities={activities} areaId={f.area_id}
-            loadUnits={meta.load_units} pickId="pr-pick" />
+            loadUnits={meta.load_units} categories={meta.categories} pickId="pr-pick" />
         </fieldset>
 
         <label className={styles.field}><span>Progresión</span>
