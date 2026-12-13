@@ -544,7 +544,32 @@ class Command(Barrabases):
         pe.departments.set([deptos[s] for s in DEPARTAMENTOS])
         return pe
 
+    def _departamentos(self, club, origen) -> dict:
+        """Only the departments the club sent data for. The rest would show as
+        empty tabs and empty forms in the demo."""
+        from core.models import Department
+
+        out = {}
+        for d in Department.objects.filter(club=origen, slug__in=DEPARTAMENTOS):
+            out[d.slug], _ = Department.objects.get_or_create(
+                club=club, slug=d.slug, defaults={"name": d.name})
+        self.rep["departamentos"] = len(out)
+        return out
+
     # ── templates ────────────────────────────────────────────────────────
+    def _plantillas(self, club, origen, deptos) -> dict:
+        """Clone only the source templates this club has data for (ADAPT); the
+        rest of U. de Chile's exams (lesiones, ck, notas diarias, …) would sit
+        empty in every form and in "Subir datos"."""
+        from exams.models import ExamTemplate
+
+        out = super()._plantillas(club, origen, deptos)
+        sobran = [t.id for t in out.values() if t.slug not in ADAPT]
+        ExamTemplate.objects.filter(id__in=sobran).delete()
+        out = {k: t for k, t in out.items() if t.slug in ADAPT}
+        self.rep["plantillas"] = len(out)
+        return out
+
     def _adaptar(self, por_slug) -> None:
         zonas = {str(r["Letra"]).strip().upper(): str(r["Zona"]).strip()
                  for r in rows(self.base / FILES["zonas"])
